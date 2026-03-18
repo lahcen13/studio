@@ -28,32 +28,53 @@ interface JourneyResultProps {
   onModeChange: (mode: TransportMode) => void;
 }
 
+// Base de données des hubs maritimes stratégiques
+const PORTS = [
+  { name: "Marseille", lat: 43.2965, lon: 5.3698 },
+  { name: "Nice", lat: 43.6961, lon: 7.2717 },
+  { name: "Barcelone", lat: 41.3851, lon: 2.1734 },
+  { name: "Valence", lat: 39.4699, lon: -0.3763 },
+  { name: "Almeria", lat: 36.8340, lon: -2.4637 },
+  { name: "Algésiras", lat: 36.1248, lon: -5.4491 },
+  { name: "Tanger Med", lat: 35.7927, lon: -5.8112 },
+  { name: "Alger", lat: 36.7538, lon: 3.0588 },
+  { name: "Oran", lat: 35.6987, lon: -0.6359 },
+  { name: "Tunis", lat: 36.8065, lon: 10.1815 },
+  { name: "Gênes", lat: 44.4056, lon: 8.9463 },
+];
+
+// Liaisons maritimes connues (durée en heures)
+const FERRY_LINES = [
+  { from: "Marseille", to: "Alger", duration: 20 },
+  { from: "Marseille", to: "Tunis", duration: 22 },
+  { from: "Algésiras", to: "Tanger Med", duration: 1.5 },
+  { from: "Almeria", to: "Oran", duration: 8 },
+  { from: "Barcelone", to: "Alger", duration: 14 },
+  { from: "Nice", to: "Alger", duration: 24 },
+];
+
 export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyResultProps) => {
   const [stats, setStats] = useState({ distance: '...', duration: '...', isMaritime: false });
   const [routePath, setRoutePath] = useState<[number, number][] | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
+  const getDist = (l1: {lat: number, lon: number}, l2: {lat: number, lon: number}) => {
+    const R = 6371;
+    const dLat = (l2.lat - l1.lat) * Math.PI / 180;
+    const dLon = (l2.lon - l1.lon) * Math.PI / 180;
+    const a = Math.sin(dLat/2) * Math.sin(dLat/2) + Math.cos(l1.lat * Math.PI / 180) * Math.cos(l2.lat * Math.PI / 180) * Math.sin(dLon/2) * Math.sin(dLon/2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  };
+
   useEffect(() => {
     const fetchRoute = async () => {
-      // Haversine distance as baseline
-      const R = 6371; 
-      const dLat = (to.lat - from.lat) * Math.PI / 180;
-      const dLon = (to.lon - from.lon) * Math.PI / 180;
-      const a = 
-        Math.sin(dLat/2) * Math.sin(dLat/2) +
-        Math.cos(from.lat * Math.PI / 180) * Math.cos(to.lat * Math.PI / 180) * 
-        Math.sin(dLon/2) * Math.sin(dLon/2);
-      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-      const directDist = Math.round(R * c);
+      const directDist = Math.round(getDist(from, to));
 
       if (mode === 'plane') {
         const totalHours = directDist / 850;
-        const durH = Math.floor(totalHours);
-        const durM = Math.round((totalHours % 1) * 60);
-
         setStats({
           distance: `${directDist.toLocaleString()} km`,
-          duration: `${durH}h ${durM}min`,
+          duration: `${Math.floor(totalHours)}h ${Math.round((totalHours % 1) * 60)}min`,
           isMaritime: false
         });
         setRoutePath(null); 
@@ -62,77 +83,79 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
 
       setIsLoading(true);
       try {
-        // Detect intercontinental crossing (Europe <-> Africa)
-        const isIntercontinental = (from.lat > 36 && to.lat < 35) || (from.lat < 35 && to.lat > 36);
-        
-        let totalDistance = 0;
-        let finalPath: [number, number][] = [];
-        let ferryWaitTime = 0;
+        // 1. Tenter un trajet terrestre direct via OSRM
+        const resDirect = await fetch(`https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`);
+        const dataDirect = await resDirect.json();
 
-        if (isIntercontinental) {
-          // Ferry ports: Algeciras (ES) and Tanger Med (MA)
-          const ferryES = { lon: -5.4491, lat: 36.1248 };
-          const ferryMA = { lon: -5.8112, lat: 35.7927 };
-          const [pStart, pEnd] = from.lat > 36 ? [ferryES, ferryMA] : [ferryMA, ferryES];
-          
-          ferryWaitTime = 3; // 3 hours for ferry crossing and wait
+        // Si OSRM trouve un chemin terrestre direct et qu'il n'est pas "absurde" (détour énorme)
+        if (dataDirect.routes?.[0] && dataDirect.routes[0].distance < directDist * 2.5) {
+          const totalDist = Math.round(dataDirect.routes[0].distance / 1000);
+          const speed = mode === 'walking' ? 5 : 90;
+          const hours = totalDist / speed;
+          setStats({
+            distance: `${totalDist.toLocaleString()} km`,
+            duration: formatDuration(hours),
+            isMaritime: false
+          });
+          setRoutePath(dataDirect.routes[0].geometry.coordinates.map((c: any) => [c[1], c[0]]));
+        } 
+        else {
+          // 2. Stratégie Multi-Modale : Trouver la meilleure liaison Ferry
+          let bestOption = null;
+          let minTotalTime = Infinity;
 
-          // Fetch Segment 1 (Origin to Ferry Port)
-          const res1 = await fetch(`https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${pStart.lon},${pStart.lat}?overview=full&geometries=geojson`);
-          const data1 = await res1.json();
-          
-          // Fetch Segment 2 (Ferry Port to Destination)
-          const res2 = await fetch(`https://router.project-osrm.org/route/v1/driving/${pEnd.lon},${pEnd.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`);
-          const data2 = await res2.json();
+          for (const line of FERRY_LINES) {
+            const p1 = PORTS.find(p => p.name === line.from)!;
+            const p2 = PORTS.find(p => p.name === line.to)!;
+            
+            // Calculer les deux sens possibles
+            const pair1 = { start: p1, end: p2, dur: line.duration };
+            const pair2 = { start: p2, end: p1, dur: line.duration };
 
-          if (data1.routes?.[0] && data2.routes?.[0]) {
-            totalDistance = Math.round((data1.routes[0].distance + data2.routes[0].distance) / 1000) + 14; // +14km sea crossing
-            const path1 = data1.routes[0].geometry.coordinates.map((c: any) => [c[1], c[0]]);
-            const path2 = data2.routes[0].geometry.coordinates.map((c: any) => [c[1], c[0]]);
-            finalPath = [...path1, [pStart.lat, pStart.lon], [pEnd.lat, pEnd.lon], ...path2] as [number, number][];
-          } else {
-            throw new Error("Segments missing");
+            for (const pair of [pair1, pair2]) {
+              const d1 = getDist(from, pair.start);
+              const d2 = getDist(pair.end, to);
+              const speed = mode === 'walking' ? 5 : 90;
+              const totalTime = (d1 / speed) + pair.dur + (d2 / speed);
+
+              if (totalTime < minTotalTime) {
+                minTotalTime = totalTime;
+                bestOption = { ...pair, d1, d2 };
+              }
+            }
           }
-        } else {
-          // Normal continental route
-          const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`);
-          const data = await res.json();
-          if (data.routes?.[0]) {
-            totalDistance = Math.round(data.routes[0].distance / 1000);
-            finalPath = data.routes[0].geometry.coordinates.map((c: any) => [c[1], c[0]]);
-          } else {
-            throw new Error("No route");
+
+          if (bestOption) {
+            // Fetch Segment 1
+            const r1 = await fetch(`https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${bestOption.start.lon},${bestOption.start.lat}?overview=full&geometries=geojson`);
+            const d1 = await r1.json();
+            // Fetch Segment 2
+            const r2 = await fetch(`https://router.project-osrm.org/route/v1/driving/${bestOption.end.lon},${bestOption.end.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`);
+            const d2 = await r2.json();
+
+            if (d1.routes?.[0] && d2.routes?.[0]) {
+              const path1 = d1.routes[0].geometry.coordinates.map((c: any) => [c[1], c[0]]);
+              const path2 = d2.routes[0].geometry.coordinates.map((c: any) => [c[1], c[0]]);
+              const seaDist = getDist(bestOption.start, bestOption.end);
+              const totalDist = Math.round((d1.routes[0].distance + d2.routes[0].distance) / 1000 + seaDist);
+              
+              setStats({
+                distance: `${totalDist.toLocaleString()} km`,
+                duration: formatDuration(minTotalTime),
+                isMaritime: true
+              });
+              setRoutePath([...path1, [bestOption.start.lat, bestOption.start.lon], [bestOption.end.lat, bestOption.end.lon], ...path2] as [number, number][]);
+            }
           }
         }
-
-        // Realistic duration calculation
-        const speed = mode === 'walking' ? 5 : 90; 
-        const travelHours = totalDistance / speed;
-        const totalHours = travelHours + ferryWaitTime;
-        
-        const days = Math.floor(totalHours / 24);
-        const hours = Math.floor(totalHours % 24);
-        const minutes = Math.round((totalHours % 1) * 60);
-
-        let durationStr = "";
-        if (days > 0) durationStr += `${days}j `;
-        if (hours > 0 || days === 0) durationStr += `${hours}h `;
-        durationStr += `${minutes}min`;
-
-        setStats({
-          distance: `${totalDistance.toLocaleString()} km`,
-          duration: durationStr,
-          isMaritime: isIntercontinental
-        });
-        setRoutePath(finalPath);
-
       } catch (error) {
-        // Fallback to direct calculation if API fails
+        console.error("Routing error", error);
+        // Fallback simple
         const speed = mode === 'walking' ? 5 : 90;
-        const durationHours = (directDist * 1.2) / speed;
+        const hours = (directDist * 1.2) / speed;
         setStats({
           distance: `${Math.round(directDist * 1.2).toLocaleString()} km`,
-          duration: `${Math.floor(durationHours)}h ${Math.round((durationHours % 1) * 60)}min`,
+          duration: formatDuration(hours),
           isMaritime: false
         });
         setRoutePath([[from.lat, from.lon], [to.lat, to.lon]]);
@@ -143,6 +166,17 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
 
     fetchRoute();
   }, [from, to, mode]);
+
+  const formatDuration = (totalHours: number) => {
+    const days = Math.floor(totalHours / 24);
+    const hours = Math.floor(totalHours % 24);
+    const minutes = Math.round((totalHours % 1) * 60);
+    let str = "";
+    if (days > 0) str += `${days}j `;
+    if (hours > 0 || days === 0) str += `${hours}h `;
+    str += `${minutes}min`;
+    return str;
+  };
 
   return (
     <div className="w-full max-w-3xl animate-fade-in-up">
@@ -181,7 +215,7 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
             {stats.isMaritime && (
               <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 bg-accent/10 rounded-full border border-accent/20">
                 <Anchor className="h-3 w-3 text-accent" />
-                <span className="text-[9px] uppercase tracking-wider text-accent font-bold">Liaison maritime incluse</span>
+                <span className="text-[9px] uppercase tracking-wider text-accent font-bold">Intermodalité Maritime</span>
               </div>
             )}
             <div className="h-10 w-10 glass-card rounded-full flex items-center justify-center border-white/10">
@@ -202,7 +236,7 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
               <Clock className="h-6 w-6 text-primary" />
             </div>
             <div className="space-y-0.5">
-              <span className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">Temps Estimé</span>
+              <span className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">Temps de Voyage</span>
               <p className="text-xl font-headline font-bold">{stats.duration}</p>
             </div>
           </div>
@@ -212,7 +246,7 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
               <MapIcon className="h-6 w-6 text-accent" />
             </div>
             <div className="space-y-0.5">
-              <span className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">Distance Estimée</span>
+              <span className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">Distance Totale</span>
               <p className="text-xl font-headline font-bold">{stats.distance}</p>
             </div>
           </div>
@@ -220,7 +254,7 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
 
         <div className="flex flex-col sm:flex-row gap-4 pt-2">
           <Button className="flex-1 h-14 rounded-2xl btn-brilliant font-bold" disabled={isLoading}>
-            {isLoading ? "Calcul en cours..." : "Confirmer le Voyage"}
+            {isLoading ? "Optimisation..." : "Confirmer l'Itinéraire"}
           </Button>
         </div>
       </div>
