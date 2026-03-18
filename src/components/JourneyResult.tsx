@@ -62,57 +62,76 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
 
       setIsLoading(true);
       try {
-        // Detect if we need a crossing via Gibraltar (Europe <-> Africa)
-        // Simple heuristic: one point is North of 36N, the other is South
+        // Detect intercontinental crossing (Europe <-> Africa)
         const isIntercontinental = (from.lat > 36 && to.lat < 35) || (from.lat < 35 && to.lat > 36);
         
-        let url = "";
+        let totalDistance = 0;
+        let finalPath: [number, number][] = [];
+        let ferryWaitTime = 0;
+
         if (isIntercontinental) {
-          // Force route through Algeciras and Tanger Med
-          const algeciras = "-5.4491,36.1248";
-          const tangerMed = "-5.8112,35.7927";
-          const waypoints = from.lat > 36 ? `${algeciras};${tangerMed}` : `${tangerMed};${algeciras}`;
-          url = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${waypoints};${to.lon},${to.lat}?overview=full&geometries=geojson`;
+          // Ferry ports: Algeciras (ES) and Tanger Med (MA)
+          const ferryES = { lon: -5.4491, lat: 36.1248 };
+          const ferryMA = { lon: -5.8112, lat: 35.7927 };
+          const [pStart, pEnd] = from.lat > 36 ? [ferryES, ferryMA] : [ferryMA, ferryES];
+          
+          ferryWaitTime = 3; // 3 hours for ferry crossing and wait
+
+          // Fetch Segment 1 (Origin to Ferry Port)
+          const res1 = await fetch(`https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${pStart.lon},${pStart.lat}?overview=full&geometries=geojson`);
+          const data1 = await res1.json();
+          
+          // Fetch Segment 2 (Ferry Port to Destination)
+          const res2 = await fetch(`https://router.project-osrm.org/route/v1/driving/${pEnd.lon},${pEnd.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`);
+          const data2 = await res2.json();
+
+          if (data1.routes?.[0] && data2.routes?.[0]) {
+            totalDistance = Math.round((data1.routes[0].distance + data2.routes[0].distance) / 1000) + 14; // +14km sea crossing
+            const path1 = data1.routes[0].geometry.coordinates.map((c: any) => [c[1], c[0]]);
+            const path2 = data2.routes[0].geometry.coordinates.map((c: any) => [c[1], c[0]]);
+            finalPath = [...path1, [pStart.lat, pStart.lon], [pEnd.lat, pEnd.lon], ...path2] as [number, number][];
+          } else {
+            throw new Error("Segments missing");
+          }
         } else {
-          url = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`;
+          // Normal continental route
+          const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`);
+          const data = await res.json();
+          if (data.routes?.[0]) {
+            totalDistance = Math.round(data.routes[0].distance / 1000);
+            finalPath = data.routes[0].geometry.coordinates.map((c: any) => [c[1], c[0]]);
+          } else {
+            throw new Error("No route");
+          }
         }
 
-        const res = await fetch(url);
-        const data = await res.json();
+        // Realistic duration calculation
+        const speed = mode === 'walking' ? 5 : 90; 
+        const travelHours = totalDistance / speed;
+        const totalHours = travelHours + ferryWaitTime;
+        
+        const days = Math.floor(totalHours / 24);
+        const hours = Math.floor(totalHours % 24);
+        const minutes = Math.round((totalHours % 1) * 60);
 
-        if (data.routes && data.routes[0]) {
-          const route = data.routes[0];
-          let distKm = Math.round(route.distance / 1000);
-          
-          // Realistic speed calculation
-          const speed = mode === 'walking' ? 5 : 90; 
-          const durationHours = distKm / speed;
-          
-          const days = Math.floor(durationHours / 24);
-          const hours = Math.floor(durationHours % 24);
-          const minutes = Math.round((durationHours % 1) * 60);
+        let durationStr = "";
+        if (days > 0) durationStr += `${days}j `;
+        if (hours > 0 || days === 0) durationStr += `${hours}h `;
+        durationStr += `${minutes}min`;
 
-          let durationStr = "";
-          if (days > 0) durationStr += `${days}j `;
-          if (hours > 0 || days === 0) durationStr += `${hours}h `;
-          durationStr += `${minutes}min`;
-
-          setStats({
-            distance: `${distKm.toLocaleString()} km`,
-            duration: durationStr,
-            isMaritime: isIntercontinental
-          });
-
-          let points = route.geometry.coordinates.map((coord: [number, number]) => [coord[1], coord[0]] as [number, number]);
-          setRoutePath(points);
-        } else {
-          throw new Error("No route found");
-        }
-      } catch (error) {
-        const speed = mode === 'walking' ? 5 : 90;
-        const durationHours = directDist / speed;
         setStats({
-          distance: `${directDist.toLocaleString()} km`,
+          distance: `${totalDistance.toLocaleString()} km`,
+          duration: durationStr,
+          isMaritime: isIntercontinental
+        });
+        setRoutePath(finalPath);
+
+      } catch (error) {
+        // Fallback to direct calculation if API fails
+        const speed = mode === 'walking' ? 5 : 90;
+        const durationHours = (directDist * 1.2) / speed;
+        setStats({
+          distance: `${Math.round(directDist * 1.2).toLocaleString()} km`,
           duration: `${Math.floor(durationHours)}h ${Math.round((durationHours % 1) * 60)}min`,
           isMaritime: false
         });
