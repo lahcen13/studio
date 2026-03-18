@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useEffect, useState } from 'react';
@@ -61,10 +60,11 @@ export const JourneyMap = ({ from, to }: JourneyMapProps) => {
           positions={routePositions}
           pathOptions={{
             color: 'hsl(var(--primary))',
-            weight: 3,
-            dashArray: '10, 10',
+            weight: 4,
+            dashArray: '12, 12',
             lineCap: 'round',
-            opacity: 0.8
+            opacity: 0.9,
+            className: 'route-flow-animation'
           }}
         />
       </MapContainer>
