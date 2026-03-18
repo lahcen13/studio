@@ -5,10 +5,11 @@ import React, { useEffect, useState } from 'react';
 import { Clock, Map as MapIcon, Navigation, ArrowLeft, MoreHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { JourneyMap } from '@/components/JourneyMap';
+import { Location } from './TravelForm';
 
 interface JourneyResultProps {
-  from: string;
-  to: string;
+  from: Location;
+  to: Location;
   onEdit: () => void;
 }
 
@@ -16,11 +17,19 @@ export const JourneyResult = ({ from, to, onEdit }: JourneyResultProps) => {
   const [stats, setStats] = useState({ distance: '...', duration: '...' });
 
   useEffect(() => {
-    // Fictional realistic-looking data generation based on names to keep it stable
-    const seed = from.length + to.length;
-    const dist = Math.floor((seed * 450) % 12000) + 800;
-    const durH = Math.floor(dist / 850);
-    const durM = Math.floor((seed * 13) % 60);
+    // Haversine formula to calculate actual distance
+    const R = 6371; // Earth radius in km
+    const dLat = (to.lat - from.lat) * Math.PI / 180;
+    const dLon = (to.lon - from.lon) * Math.PI / 180;
+    const a = 
+      Math.sin(dLat/2) * Math.sin(dLat/2) +
+      Math.cos(from.lat * Math.PI / 180) * Math.cos(to.lat * Math.PI / 180) * 
+      Math.sin(dLon/2) * Math.sin(dLon/2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    const dist = Math.round(R * c);
+    
+    const durH = Math.floor(dist / 850); // Speed of an airplane
+    const durM = Math.round(((dist / 850) % 1) * 60);
     
     setStats({
       distance: `${dist.toLocaleString()} km`,
@@ -49,7 +58,7 @@ export const JourneyResult = ({ from, to, onEdit }: JourneyResultProps) => {
           </div>
         </div>
 
-        {/* The Map Component */}
+        {/* The Real Map Component */}
         <JourneyMap from={from} to={to} />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
@@ -68,7 +77,7 @@ export const JourneyResult = ({ from, to, onEdit }: JourneyResultProps) => {
               <MapIcon className="h-6 w-6 text-accent" />
             </div>
             <div className="space-y-0.5">
-              <span className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">Distance Totale</span>
+              <span className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">Distance Réelle</span>
               <p className="text-xl font-headline font-bold">{stats.distance}</p>
             </div>
           </div>

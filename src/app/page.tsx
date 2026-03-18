@@ -2,14 +2,14 @@
 "use client";
 
 import React, { useState } from 'react';
-import { TravelForm } from '@/components/TravelForm';
+import { TravelForm, Location } from '@/components/TravelForm';
 import { JourneyResult } from '@/components/JourneyResult';
 
 export default function Home() {
   const [view, setView] = useState<'form' | 'result'>('form');
-  const [journeyData, setJourneyData] = useState({ from: '', to: '' });
+  const [journeyData, setJourneyData] = useState<{ from: Location; to: Location } | null>(null);
 
-  const handleFormSubmit = (data: { from: string; to: string }) => {
+  const handleFormSubmit = (data: { from: Location; to: Location }) => {
     setJourneyData(data);
     setView('result');
   };
@@ -27,18 +27,18 @@ export default function Home() {
       <div className="w-full max-w-4xl flex items-center justify-center z-10">
         {view === 'form' ? (
           <TravelForm onSubmit={handleFormSubmit} />
-        ) : (
+        ) : journeyData ? (
           <JourneyResult 
             from={journeyData.from} 
             to={journeyData.to} 
             onEdit={handleEdit} 
           />
-        )}
+        ) : null}
       </div>
 
       <footer className="absolute bottom-6 text-center w-full">
         <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground font-medium opacity-50">
-          StellarPath &copy; 2025 | Interstellar Travel Experience
+          StellarPath &copy; 2025 | Géolocalisation Précise Activée
         </p>
       </footer>
     </main>

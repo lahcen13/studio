@@ -1,126 +1,82 @@
 
 "use client";
 
-import React, { useMemo } from 'react';
-import Image from 'next/image';
-import { PlaceHolderImages } from '@/lib/placeholder-images';
+import React, { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
+import 'leaflet/dist/leaflet.css';
+import { Location } from './TravelForm';
+
+// Dynamic import for Leaflet to avoid SSR issues
+const MapContainer = dynamic(() => import('react-leaflet').then(mod => mod.MapContainer), { ssr: false });
+const TileLayer = dynamic(() => import('react-leaflet').then(mod => mod.TileLayer), { ssr: false });
+const Marker = dynamic(() => import('react-leaflet').then(mod => mod.Marker), { ssr: false });
+const Polyline = dynamic(() => import('react-leaflet').then(mod => mod.Polyline), { ssr: false });
 
 interface JourneyMapProps {
-  from: string;
-  to: string;
+  from: Location;
+  to: Location;
 }
 
 export const JourneyMap = ({ from, to }: JourneyMapProps) => {
-  const mapImage = PlaceHolderImages.find(img => img.id === 'world-map-tech');
+  const [L, setL] = useState<any>(null);
 
-  // Helper to generate consistent coordinates based on city names for the prototype
-  const getCoords = (name: string) => {
-    let hash = 0;
-    const cleanName = name.toLowerCase().trim();
-    for (let i = 0; i < cleanName.length; i++) {
-      hash = cleanName.charCodeAt(i) + ((hash << 5) - hash);
-    }
-    // Map to percentages within a safe viewing area
-    const x = Math.abs(hash % 70) + 15; // 15% to 85%
-    const y = Math.abs((hash >> 8) % 50) + 25; // 25% to 75%
-    return { x, y };
-  };
+  useEffect(() => {
+    import('leaflet').then((leaflet) => {
+      // Fix default marker icon issue in Leaflet + Next.js
+      delete (leaflet.Icon.Default.prototype as any)._getIconUrl;
+      leaflet.Icon.Default.mergeOptions({
+        iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.3.1/images/marker-icon-2x.png',
+        iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.3.1/images/marker-icon.png',
+        shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.3.1/images/marker-shadow.png',
+      });
+      setL(leaflet);
+    });
+  }, []);
 
-  const startCoords = useMemo(() => getCoords(from), [from]);
-  const endCoords = useMemo(() => getCoords(to), [to]);
+  if (!L) return <div className="w-full aspect-[16/9] rounded-[2rem] glass-card flex items-center justify-center">Initialisation du système orbital...</div>;
 
-  // Calculate the arc path
-  const pathD = useMemo(() => {
-    const dx = endCoords.x - startCoords.x;
-    const dy = endCoords.y - startCoords.y;
-    const midX = (startCoords.x + endCoords.x) / 2;
-    const midY = (startCoords.y + endCoords.y) / 2 - Math.abs(dx) * 0.2 - 10; // Lift the arc
-    return `M ${startCoords.x},${startCoords.y} Q ${midX},${midY} ${endCoords.x},${endCoords.y}`;
-  }, [startCoords, endCoords]);
+  const centerLat = (from.lat + to.lat) / 2;
+  const centerLon = (from.lon + to.lon) / 2;
+
+  // Simple route calculation
+  const routePositions: [number, number][] = [
+    [from.lat, from.lon],
+    [to.lat, to.lon],
+  ];
 
   return (
-    <div className="relative w-full aspect-[16/9] rounded-[2rem] overflow-hidden glass-card border-white/10 group">
-      {/* Map Background */}
-      {mapImage && (
-        <Image
-          src={mapImage.imageUrl}
-          alt="World Map"
-          fill
-          className="object-cover opacity-40 mix-blend-luminosity grayscale group-hover:scale-105 transition-transform duration-[10s] ease-linear"
-          data-ai-hint={mapImage.imageHint}
+    <div className="relative w-full aspect-[16/9] rounded-[2rem] overflow-hidden glass-card border-white/10">
+      <MapContainer
+        center={[centerLat, centerLon]}
+        zoom={4}
+        scrollWheelZoom={false}
+        className="z-0"
+      >
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
         />
-      )}
+        <Marker position={[from.lat, from.lon]} />
+        <Marker position={[to.lat, to.lon]} />
+        <Polyline
+          positions={routePositions}
+          pathOptions={{
+            color: 'hsl(var(--primary))',
+            weight: 3,
+            dashArray: '10, 10',
+            lineCap: 'round',
+            opacity: 0.8
+          }}
+        />
+      </MapContainer>
       
-      {/* Grid Overlay */}
-      <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.05)_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_at_center,black,transparent_80%)]" />
-
-      {/* SVG Overlay for the Route */}
-      <svg
-        viewBox="0 0 100 100"
-        preserveAspectRatio="none"
-        className="absolute inset-0 w-full h-full z-10"
-      >
-        <defs>
-          <linearGradient id="route-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="hsl(var(--primary))" />
-            <stop offset="100%" stopColor="hsl(var(--accent))" />
-          </linearGradient>
-          <filter id="glow">
-            <feGaussianBlur stdDeviation="1.5" result="coloredBlur" />
-            <feMerge>
-              <feMergeNode in="coloredBlur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-
-        {/* The Animated Path */}
-        <path
-          d={pathD}
-          fill="transparent"
-          stroke="url(#route-gradient)"
-          strokeWidth="0.8"
-          strokeDasharray="200"
-          strokeDashoffset="200"
-          className="animate-path-draw"
-          style={{ filter: 'url(#glow)' }}
-        />
-
-        {/* Start Point */}
-        <circle
-          cx={startCoords.x}
-          cy={startCoords.y}
-          r="1.2"
-          className="fill-primary animate-pulse"
-          style={{ filter: 'url(#glow)' }}
-        />
-        
-        {/* End Point */}
-        <circle
-          cx={endCoords.x}
-          cy={endCoords.y}
-          r="1.2"
-          className="fill-accent animate-pulse"
-          style={{ filter: 'url(#glow)' }}
-        />
-      </svg>
-
-      {/* City Labels on Map */}
-      <div 
-        className="absolute z-20 pointer-events-none"
-        style={{ left: `${startCoords.x}%`, top: `${startCoords.y + 4}%`, transform: 'translateX(-50%)' }}
-      >
-        <span className="text-[10px] font-bold uppercase tracking-widest text-primary bg-black/40 px-2 py-0.5 rounded-full backdrop-blur-sm border border-primary/20 whitespace-nowrap">
-          {from}
-        </span>
-      </div>
-      <div 
-        className="absolute z-20 pointer-events-none"
-        style={{ left: `${endCoords.x}%`, top: `${endCoords.y + 4}%`, transform: 'translateX(-50%)' }}
-      >
-        <span className="text-[10px] font-bold uppercase tracking-widest text-accent bg-black/40 px-2 py-0.5 rounded-full backdrop-blur-sm border border-accent/20 whitespace-nowrap">
-          {to}
-        </span>
+      {/* HUD Overlay */}
+      <div className="absolute top-4 left-4 z-10 pointer-events-none">
+        <div className="bg-black/40 backdrop-blur-md px-3 py-1 rounded-full border border-white/10">
+          <span className="text-[10px] font-bold uppercase tracking-widest text-primary">
+            Route active : {from.lat.toFixed(2)}N, {from.lon.toFixed(2)}E &rarr; {to.lat.toFixed(2)}N, {to.lon.toFixed(2)}E
+          </span>
+        </div>
       </div>
     </div>
   );
