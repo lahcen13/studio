@@ -2,10 +2,23 @@
 "use client";
 
 import React, { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Clock, Map as MapIcon, Navigation, ArrowLeft, MoreHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { JourneyMap } from '@/components/JourneyMap';
 import { Location } from './TravelForm';
+
+// Import JourneyMap dynamically to avoid SSR issues with Leaflet
+const JourneyMap = dynamic(
+  () => import('./JourneyMap').then((mod) => mod.JourneyMap),
+  { 
+    ssr: false,
+    loading: () => (
+      <div className="w-full aspect-[16/9] rounded-[2rem] glass-card flex items-center justify-center">
+        <div className="h-8 w-8 border-4 border-primary/30 border-t-primary rounded-full animate-spin" />
+      </div>
+    )
+  }
+);
 
 interface JourneyResultProps {
   from: Location;
@@ -58,7 +71,7 @@ export const JourneyResult = ({ from, to, onEdit }: JourneyResultProps) => {
           </div>
         </div>
 
-        {/* The Real Map Component */}
+        {/* The Dynamic Map Component */}
         <JourneyMap from={from} to={to} />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
