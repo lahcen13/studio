@@ -3,7 +3,7 @@
 
 import React, { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Clock, Map as MapIcon, Navigation, ArrowLeft, Plane, Car, Footprints, Loader2 } from 'lucide-react';
+import { Clock, Map as MapIcon, Navigation, ArrowLeft, Plane, Car, Footprints, Loader2, Anchor } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Location, TransportMode } from './TravelForm';
 import { cn } from '@/lib/utils';
@@ -29,7 +29,7 @@ interface JourneyResultProps {
 }
 
 export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyResultProps) => {
-  const [stats, setStats] = useState({ distance: '...', duration: '...' });
+  const [stats, setStats] = useState({ distance: '...', duration: '...', isMaritime: false });
   const [routePath, setRoutePath] = useState<[number, number][] | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -53,7 +53,8 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
 
         setStats({
           distance: `${directDist.toLocaleString()} km`,
-          duration: `${durH}h ${durM}min`
+          duration: `${durH}h ${durM}min`,
+          isMaritime: false
         });
         setRoutePath(null); 
         return;
@@ -61,16 +62,29 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
 
       setIsLoading(true);
       try {
-        // OSRM public server can be flaky for foot, so we often use driving profile and adjust
-        const profile = mode === 'car' ? 'driving' : 'driving'; 
-        const res = await fetch(`https://router.project-osrm.org/route/v1/${profile}/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`);
+        // Detect if we need a crossing via Gibraltar (Europe <-> Africa)
+        // Simple heuristic: one point is North of 36N, the other is South
+        const isIntercontinental = (from.lat > 36 && to.lat < 35) || (from.lat < 35 && to.lat > 36);
+        
+        let url = "";
+        if (isIntercontinental) {
+          // Force route through Algeciras and Tanger Med
+          const algeciras = "-5.4491,36.1248";
+          const tangerMed = "-5.8112,35.7927";
+          const waypoints = from.lat > 36 ? `${algeciras};${tangerMed}` : `${tangerMed};${algeciras}`;
+          url = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${waypoints};${to.lon},${to.lat}?overview=full&geometries=geojson`;
+        } else {
+          url = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`;
+        }
+
+        const res = await fetch(url);
         const data = await res.json();
 
         if (data.routes && data.routes[0]) {
           const route = data.routes[0];
           let distKm = Math.round(route.distance / 1000);
           
-          // Fallback speed calculation to avoid OSRM profile errors (like 18h for 1600km walking)
+          // Realistic speed calculation
           const speed = mode === 'walking' ? 5 : 90; 
           const durationHours = distKm / speed;
           
@@ -85,29 +99,22 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
 
           setStats({
             distance: `${distKm.toLocaleString()} km`,
-            duration: durationStr
+            duration: durationStr,
+            isMaritime: isIntercontinental
           });
 
           let points = route.geometry.coordinates.map((coord: [number, number]) => [coord[1], coord[0]] as [number, number]);
-          
-          // Fix for "Gibraltar gap": if the last point is far from the destination, add a final segment
-          const lastPoint = points[points.length - 1];
-          const distToDest = Math.sqrt(Math.pow(lastPoint[0] - to.lat, 2) + Math.pow(lastPoint[1] - to.lon, 2));
-          if (distToDest > 0.1) { // roughly 10km
-            points.push([to.lat, to.lon]);
-          }
-
           setRoutePath(points);
         } else {
           throw new Error("No route found");
         }
       } catch (error) {
-        // Ultimate fallback if OSRM fails completely
         const speed = mode === 'walking' ? 5 : 90;
         const durationHours = directDist / speed;
         setStats({
           distance: `${directDist.toLocaleString()} km`,
-          duration: `${Math.floor(durationHours)}h ${Math.round((durationHours % 1) * 60)}min`
+          duration: `${Math.floor(durationHours)}h ${Math.round((durationHours % 1) * 60)}min`,
+          isMaritime: false
         });
         setRoutePath([[from.lat, from.lon], [to.lat, to.lon]]);
       } finally {
@@ -152,7 +159,12 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground font-bold hidden sm:inline">Système Actif</span>
+            {stats.isMaritime && (
+              <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 bg-accent/10 rounded-full border border-accent/20">
+                <Anchor className="h-3 w-3 text-accent" />
+                <span className="text-[9px] uppercase tracking-wider text-accent font-bold">Liaison maritime incluse</span>
+              </div>
+            )}
             <div className="h-10 w-10 glass-card rounded-full flex items-center justify-center border-white/10">
               {isLoading ? (
                 <Loader2 className="h-4 w-4 text-accent animate-spin" />
