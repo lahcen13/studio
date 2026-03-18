@@ -35,7 +35,10 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
     try {
       const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=5&type=city`);
       const data = await res.json();
-      const results = data.features.map((f: any) => ({
+      
+      // Check if data and features exist before mapping
+      const features = data?.features || [];
+      const results = features.map((f: any) => ({
         name: `${f.properties.name}${f.properties.state ? `, ${f.properties.state}` : ''}, ${f.properties.country}`,
         lat: f.geometry.coordinates[1],
         lon: f.geometry.coordinates[0],
@@ -43,6 +46,7 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
       setSuggestions(results);
     } catch (err) {
       console.error("Geocoding error", err);
+      setSuggestions([]);
     }
   }, []);
 
