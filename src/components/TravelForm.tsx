@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { PlaneTakeoff, PlaneLanding, ArrowUpDown, Sparkles, Loader2, MapPin } from 'lucide-react';
+import { PlaneTakeoff, PlaneLanding, ArrowUpDown, Sparkles, Loader2, MapPin, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -24,41 +24,66 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
   const [toSuggestions, setToSuggestions] = useState<Location[]>([]);
   const [selectedFrom, setSelectedFrom] = useState<Location | null>(null);
   const [selectedTo, setSelectedTo] = useState<Location | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isSearchingFrom, setIsSearchingFrom] = useState(false);
+  const [isSearchingTo, setIsSearchingTo] = useState(false);
   const [error, setError] = useState('');
 
-  const fetchSuggestions = useCallback(async (query: string, setSuggestions: (s: Location[]) => void) => {
-    if (query.length < 3) {
+  const fetchSuggestions = useCallback(async (query: string, setSuggestions: (s: Location[]) => void, setLoading: (l: boolean) => void) => {
+    if (query.length < 2) {
       setSuggestions([]);
       return;
     }
+    
+    setLoading(true);
     try {
-      const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=5&type=city`);
-      const data = await res.json();
+      // Suppression de type=city pour être plus permissif et ajout de lang=fr
+      const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=6&lang=fr`);
+      if (!res.ok) throw new Error('Erreur API');
       
-      // Check if data and features exist before mapping
+      const data = await res.json();
       const features = data?.features || [];
-      const results = features.map((f: any) => ({
-        name: `${f.properties.name}${f.properties.state ? `, ${f.properties.state}` : ''}, ${f.properties.country}`,
-        lat: f.geometry.coordinates[1],
-        lon: f.geometry.coordinates[0],
-      }));
+      
+      const results = features.map((f: any) => {
+        const props = f.properties;
+        const name = props.name || '';
+        const city = props.city || '';
+        const state = props.state || '';
+        const country = props.country || '';
+        
+        // Construction d'un nom d'affichage propre
+        const displayName = [name, city !== name ? city : '', state, country]
+          .filter(Boolean)
+          .join(', ');
+
+        return {
+          name: displayName,
+          lat: f.geometry.coordinates[1],
+          lon: f.geometry.coordinates[0],
+        };
+      });
+      
       setSuggestions(results);
     } catch (err) {
       console.error("Geocoding error", err);
       setSuggestions([]);
+    } finally {
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => fetchSuggestions(fromQuery, setFromSuggestions), 300);
+    const timer = setTimeout(() => {
+      if (!selectedFrom) fetchSuggestions(fromQuery, setFromSuggestions, setIsSearchingFrom);
+    }, 400);
     return () => clearTimeout(timer);
-  }, [fromQuery, fetchSuggestions]);
+  }, [fromQuery, selectedFrom, fetchSuggestions]);
 
   useEffect(() => {
-    const timer = setTimeout(() => fetchSuggestions(toQuery, setToSuggestions), 300);
+    const timer = setTimeout(() => {
+      if (!selectedTo) fetchSuggestions(toQuery, setToSuggestions, setIsSearchingTo);
+    }, 400);
     return () => clearTimeout(timer);
-  }, [toQuery, fetchSuggestions]);
+  }, [toQuery, selectedTo, fetchSuggestions]);
 
   const handleSwap = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -92,9 +117,10 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-6 relative">
-          <div className="space-y-4 relative">
-            <div className="space-y-2 relative">
+        <form onSubmit={handleSubmit} className="space-y-6">
+          <div className="space-y-4">
+            {/* Champ de Départ */}
+            <div className="space-y-2 relative z-30">
               <Label htmlFor="from" className="text-xs uppercase tracking-widest text-muted-foreground ml-1">
                 Départ
               </Label>
@@ -106,34 +132,39 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
                   value={fromQuery}
                   onChange={(e) => {
                     setFromQuery(e.target.value);
-                    if (selectedFrom) setSelectedFrom(null);
+                    setSelectedFrom(null);
                   }}
                   className="pl-10 h-14 bg-white/5 border-white/10 focus:border-primary/50 focus:ring-primary/20 rounded-2xl"
                   autoComplete="off"
                 />
+                {isSearchingFrom && (
+                  <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-primary animate-spin" />
+                )}
               </div>
+              
               {fromSuggestions.length > 0 && !selectedFrom && (
-                <div className="absolute z-50 w-full mt-1 bg-card border border-white/10 rounded-xl overflow-hidden shadow-2xl">
+                <div className="absolute z-50 w-full mt-2 bg-card/95 backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] max-h-60 overflow-y-auto">
                   {fromSuggestions.map((s, i) => (
                     <button
                       key={i}
                       type="button"
-                      className="w-full px-4 py-3 text-left text-sm hover:bg-white/10 flex items-center gap-2"
+                      className="w-full px-4 py-3 text-left text-sm hover:bg-white/10 flex items-start gap-3 transition-colors border-b border-white/5 last:border-0"
                       onClick={() => {
                         setSelectedFrom(s);
                         setFromQuery(s.name);
                         setFromSuggestions([]);
                       }}
                     >
-                      <MapPin className="h-3 w-3 text-primary" />
-                      {s.name}
+                      <MapPin className="h-4 w-4 text-primary mt-0.5 shrink-0" />
+                      <span className="truncate">{s.name}</span>
                     </button>
                   ))}
                 </div>
               )}
             </div>
 
-            <div className="flex justify-center -my-4 relative z-10">
+            {/* Bouton Swap */}
+            <div className="flex justify-center -my-4 relative z-20">
               <Button
                 type="button"
                 variant="outline"
@@ -145,7 +176,8 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
               </Button>
             </div>
 
-            <div className="space-y-2 relative">
+            {/* Champ de Destination */}
+            <div className="space-y-2 relative z-10">
               <Label htmlFor="to" className="text-xs uppercase tracking-widest text-muted-foreground ml-1">
                 Destination
               </Label>
@@ -157,27 +189,31 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
                   value={toQuery}
                   onChange={(e) => {
                     setToQuery(e.target.value);
-                    if (selectedTo) setSelectedTo(null);
+                    setSelectedTo(null);
                   }}
                   className="pl-10 h-14 bg-white/5 border-white/10 focus:border-primary/50 focus:ring-primary/20 rounded-2xl"
                   autoComplete="off"
                 />
+                {isSearchingTo && (
+                  <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-accent animate-spin" />
+                )}
               </div>
+              
               {toSuggestions.length > 0 && !selectedTo && (
-                <div className="absolute z-50 w-full mt-1 bg-card border border-white/10 rounded-xl overflow-hidden shadow-2xl">
+                <div className="absolute z-50 w-full mt-2 bg-card/95 backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] max-h-60 overflow-y-auto">
                   {toSuggestions.map((s, i) => (
                     <button
                       key={i}
                       type="button"
-                      className="w-full px-4 py-3 text-left text-sm hover:bg-white/10 flex items-center gap-2"
+                      className="w-full px-4 py-3 text-left text-sm hover:bg-white/10 flex items-start gap-3 transition-colors border-b border-white/5 last:border-0"
                       onClick={() => {
                         setSelectedTo(s);
                         setToQuery(s.name);
                         setToSuggestions([]);
                       }}
                     >
-                      <MapPin className="h-3 w-3 text-accent" />
-                      {s.name}
+                      <MapPin className="h-4 w-4 text-accent mt-0.5 shrink-0" />
+                      <span className="truncate">{s.name}</span>
                     </button>
                   ))}
                 </div>
