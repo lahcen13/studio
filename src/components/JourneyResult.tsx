@@ -1,13 +1,12 @@
-
 "use client";
 
 import React, { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Clock, Map as MapIcon, Navigation, ArrowLeft, MoreHorizontal } from 'lucide-react';
+import { Clock, Map as MapIcon, Navigation, ArrowLeft, Plane, Car, Footprints } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Location } from './TravelForm';
+import { Location, TransportMode } from './TravelForm';
+import { cn } from '@/lib/utils';
 
-// Import JourneyMap dynamically to avoid SSR issues with Leaflet
 const JourneyMap = dynamic(
   () => import('./JourneyMap').then((mod) => mod.JourneyMap),
   { 
@@ -23,15 +22,16 @@ const JourneyMap = dynamic(
 interface JourneyResultProps {
   from: Location;
   to: Location;
+  mode: TransportMode;
   onEdit: () => void;
+  onModeChange: (mode: TransportMode) => void;
 }
 
-export const JourneyResult = ({ from, to, onEdit }: JourneyResultProps) => {
+export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyResultProps) => {
   const [stats, setStats] = useState({ distance: '...', duration: '...' });
 
   useEffect(() => {
-    // Haversine formula to calculate actual distance
-    const R = 6371; // Earth radius in km
+    const R = 6371; 
     const dLat = (to.lat - from.lat) * Math.PI / 180;
     const dLon = (to.lon - from.lon) * Math.PI / 180;
     const a = 
@@ -39,16 +39,29 @@ export const JourneyResult = ({ from, to, onEdit }: JourneyResultProps) => {
       Math.cos(from.lat * Math.PI / 180) * Math.cos(to.lat * Math.PI / 180) * 
       Math.sin(dLon/2) * Math.sin(dLon/2);
     const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-    const dist = Math.round(R * c);
+    let dist = R * c;
     
-    const durH = Math.floor(dist / 850); // Speed of an airplane
-    const durM = Math.round(((dist / 850) % 1) * 60);
+    let speed = 850; // default plane
+    let detourFactor = 1.0;
+
+    if (mode === 'car') {
+      speed = 90;
+      detourFactor = 1.2;
+    } else if (mode === 'walking') {
+      speed = 5;
+      detourFactor = 1.3;
+    }
+
+    const finalDist = Math.round(dist * detourFactor);
+    const totalHours = finalDist / speed;
+    const durH = Math.floor(totalHours);
+    const durM = Math.round((totalHours % 1) * 60);
     
     setStats({
-      distance: `${dist.toLocaleString()} km`,
-      duration: `${durH}h ${durM}min`
+      distance: `${finalDist.toLocaleString()} km`,
+      duration: durH > 24 ? `${Math.floor(durH/24)}j ${durH%24}h` : `${durH}h ${durM}min`
     });
-  }, [from, to]);
+  }, [from, to, mode]);
 
   return (
     <div className="w-full max-w-3xl animate-fade-in-up">
@@ -63,6 +76,27 @@ export const JourneyResult = ({ from, to, onEdit }: JourneyResultProps) => {
             <ArrowLeft className="h-4 w-4" />
             Modifier
           </Button>
+
+          {/* Inline Mode Switcher */}
+          <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
+            {[
+              { id: 'plane', icon: Plane },
+              { id: 'car', icon: Car },
+              { id: 'walking', icon: Footprints },
+            ].map((item) => (
+              <button
+                key={item.id}
+                onClick={() => onModeChange(item.id as TransportMode)}
+                className={cn(
+                  "p-2 rounded-lg transition-all",
+                  mode === item.id ? "bg-primary/20 text-white shadow-inner" : "text-muted-foreground hover:text-white"
+                )}
+              >
+                <item.icon className="h-4 w-4" />
+              </button>
+            ))}
+          </div>
+
           <div className="flex items-center gap-3">
             <span className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground font-bold hidden sm:inline">Système Actif</span>
             <div className="h-10 w-10 glass-card rounded-full flex items-center justify-center border-white/10">
@@ -71,8 +105,7 @@ export const JourneyResult = ({ from, to, onEdit }: JourneyResultProps) => {
           </div>
         </div>
 
-        {/* The Dynamic Map Component */}
-        <JourneyMap from={from} to={to} />
+        <JourneyMap from={from} to={to} mode={mode} />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
           <div className="glass-card p-6 rounded-3xl flex items-center gap-4 border-white/5">
@@ -80,7 +113,7 @@ export const JourneyResult = ({ from, to, onEdit }: JourneyResultProps) => {
               <Clock className="h-6 w-6 text-primary" />
             </div>
             <div className="space-y-0.5">
-              <span className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">Durée Estimée</span>
+              <span className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">Temps Estimé</span>
               <p className="text-xl font-headline font-bold">{stats.duration}</p>
             </div>
           </div>
@@ -90,17 +123,13 @@ export const JourneyResult = ({ from, to, onEdit }: JourneyResultProps) => {
               <MapIcon className="h-6 w-6 text-accent" />
             </div>
             <div className="space-y-0.5">
-              <span className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">Distance Réelle</span>
+              <span className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">Distance Estimée</span>
               <p className="text-xl font-headline font-bold">{stats.distance}</p>
             </div>
           </div>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-4 pt-2">
-          <Button variant="outline" className="flex-1 h-14 border-white/10 hover:bg-white/5 rounded-2xl flex items-center justify-center gap-3 transition-all">
-            <MoreHorizontal className="h-5 w-5" />
-            Détails techniques
-          </Button>
           <Button className="flex-1 h-14 rounded-2xl btn-brilliant font-bold">
             Confirmer le Voyage
           </Button>

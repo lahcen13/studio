@@ -1,11 +1,13 @@
-
 "use client";
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { PlaneTakeoff, PlaneLanding, ArrowUpDown, Sparkles, Loader2, MapPin, Search } from 'lucide-react';
+import { PlaneTakeoff, PlaneLanding, ArrowUpDown, Sparkles, Loader2, MapPin, Plane, Car, Footprints } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
+
+export type TransportMode = 'plane' | 'car' | 'walking';
 
 export interface Location {
   name: string;
@@ -14,12 +16,13 @@ export interface Location {
 }
 
 interface TravelFormProps {
-  onSubmit: (data: { from: Location; to: Location }) => void;
+  onSubmit: (data: { from: Location; to: Location; mode: TransportMode }) => void;
 }
 
 export const TravelForm = ({ onSubmit }: TravelFormProps) => {
   const [fromQuery, setFromQuery] = useState('');
   const [toQuery, setToQuery] = useState('');
+  const [mode, setMode] = useState<TransportMode>('plane');
   const [fromSuggestions, setFromSuggestions] = useState<Location[]>([]);
   const [toSuggestions, setToSuggestions] = useState<Location[]>([]);
   const [selectedFrom, setSelectedFrom] = useState<Location | null>(null);
@@ -36,7 +39,6 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
     
     setLoading(true);
     try {
-      // Suppression de type=city pour être plus permissif et ajout de lang=fr
       const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=6&lang=fr`);
       if (!res.ok) throw new Error('Erreur API');
       
@@ -50,7 +52,6 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
         const state = props.state || '';
         const country = props.country || '';
         
-        // Construction d'un nom d'affichage propre
         const displayName = [name, city !== name ? city : '', state, country]
           .filter(Boolean)
           .join(', ');
@@ -102,7 +103,7 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
       setTimeout(() => setError(''), 3000);
       return;
     }
-    onSubmit({ from: selectedFrom, to: selectedTo });
+    onSubmit({ from: selectedFrom, to: selectedTo, mode });
   };
 
   return (
@@ -113,13 +114,35 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
             StellarPath
           </h1>
           <p className="text-muted-foreground text-sm font-medium">
-            Visualisez votre prochaine aventure avec précision.
+            Choisissez votre mode de voyage holographique.
           </p>
+        </div>
+
+        {/* Transport Mode Selector */}
+        <div className="flex justify-center gap-4 p-1 bg-white/5 rounded-2xl border border-white/10">
+          {[
+            { id: 'plane', icon: Plane },
+            { id: 'car', icon: Car },
+            { id: 'walking', icon: Footprints },
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setMode(item.id as TransportMode)}
+              className={cn(
+                "flex-1 flex flex-col items-center justify-center py-3 rounded-xl transition-all duration-300",
+                mode === item.id 
+                  ? "bg-primary/20 text-white shadow-[0_0_15px_rgba(74,38,222,0.3)] border border-primary/30" 
+                  : "text-muted-foreground hover:bg-white/5"
+              )}
+            >
+              <item.icon className={cn("h-6 w-6 mb-1", mode === item.id ? "animate-pulse" : "")} />
+            </button>
+          ))}
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="space-y-4">
-            {/* Champ de Départ */}
             <div className="space-y-2 relative z-30">
               <Label htmlFor="from" className="text-xs uppercase tracking-widest text-muted-foreground ml-1">
                 Départ
@@ -163,7 +186,6 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
               )}
             </div>
 
-            {/* Bouton Swap */}
             <div className="flex justify-center -my-4 relative z-20">
               <Button
                 type="button"
@@ -176,7 +198,6 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
               </Button>
             </div>
 
-            {/* Champ de Destination */}
             <div className="space-y-2 relative z-10">
               <Label htmlFor="to" className="text-xs uppercase tracking-widest text-muted-foreground ml-1">
                 Destination

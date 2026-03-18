@@ -1,15 +1,14 @@
-
 "use client";
 
 import React, { useState } from 'react';
-import { TravelForm, Location } from '@/components/TravelForm';
+import { TravelForm, Location, TransportMode } from '@/components/TravelForm';
 import { JourneyResult } from '@/components/JourneyResult';
 
 export default function Home() {
   const [view, setView] = useState<'form' | 'result'>('form');
-  const [journeyData, setJourneyData] = useState<{ from: Location; to: Location } | null>(null);
+  const [journeyData, setJourneyData] = useState<{ from: Location; to: Location; mode: TransportMode } | null>(null);
 
-  const handleFormSubmit = (data: { from: Location; to: Location }) => {
+  const handleFormSubmit = (data: { from: Location; to: Location; mode: TransportMode }) => {
     setJourneyData(data);
     setView('result');
   };
@@ -18,9 +17,14 @@ export default function Home() {
     setView('form');
   };
 
+  const handleModeChange = (newMode: TransportMode) => {
+    if (journeyData) {
+      setJourneyData({ ...journeyData, mode: newMode });
+    }
+  };
+
   return (
     <main className="min-h-screen flex items-center justify-center p-6 relative overflow-hidden">
-      {/* Dynamic Background Elements */}
       <div className="absolute top-[-10%] right-[-10%] w-[500px] h-[500px] bg-primary/20 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-[-10%] left-[-10%] w-[500px] h-[500px] bg-accent/10 rounded-full blur-[120px] pointer-events-none" />
       
@@ -31,7 +35,9 @@ export default function Home() {
           <JourneyResult 
             from={journeyData.from} 
             to={journeyData.to} 
+            mode={journeyData.mode}
             onEdit={handleEdit} 
+            onModeChange={handleModeChange}
           />
         ) : null}
       </div>
