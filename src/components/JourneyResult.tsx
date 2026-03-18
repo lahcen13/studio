@@ -35,54 +35,81 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
 
   useEffect(() => {
     const fetchRoute = async () => {
+      // Haversine distance as baseline
+      const R = 6371; 
+      const dLat = (to.lat - from.lat) * Math.PI / 180;
+      const dLon = (to.lon - from.lon) * Math.PI / 180;
+      const a = 
+        Math.sin(dLat/2) * Math.sin(dLat/2) +
+        Math.cos(from.lat * Math.PI / 180) * Math.cos(to.lat * Math.PI / 180) * 
+        Math.sin(dLon/2) * Math.sin(dLon/2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+      const directDist = Math.round(R * c);
+
       if (mode === 'plane') {
-        // Simple Haversine for plane
-        const R = 6371; 
-        const dLat = (to.lat - from.lat) * Math.PI / 180;
-        const dLon = (to.lon - from.lon) * Math.PI / 180;
-        const a = 
-          Math.sin(dLat/2) * Math.sin(dLat/2) +
-          Math.cos(from.lat * Math.PI / 180) * Math.cos(to.lat * Math.PI / 180) * 
-          Math.sin(dLon/2) * Math.sin(dLon/2);
-        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-        const dist = Math.round(R * c);
-        const totalHours = dist / 850;
+        const totalHours = directDist / 850;
         const durH = Math.floor(totalHours);
         const durM = Math.round((totalHours % 1) * 60);
 
         setStats({
-          distance: `${dist.toLocaleString()} km`,
+          distance: `${directDist.toLocaleString()} km`,
           duration: `${durH}h ${durM}min`
         });
-        setRoutePath(null); // Let JourneyMap handle the arc
+        setRoutePath(null); 
         return;
       }
 
       setIsLoading(true);
       try {
-        const profile = mode === 'car' ? 'driving' : 'foot';
+        // OSRM public server can be flaky for foot, so we often use driving profile and adjust
+        const profile = mode === 'car' ? 'driving' : 'driving'; 
         const res = await fetch(`https://router.project-osrm.org/route/v1/${profile}/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`);
         const data = await res.json();
 
         if (data.routes && data.routes[0]) {
           const route = data.routes[0];
-          const distKm = Math.round(route.distance / 1000);
-          const durationSec = route.duration;
+          let distKm = Math.round(route.distance / 1000);
           
-          const hours = Math.floor(durationSec / 3600);
-          const minutes = Math.round((durationSec % 3600) / 60);
+          // Fallback speed calculation to avoid OSRM profile errors (like 18h for 1600km walking)
+          const speed = mode === 'walking' ? 5 : 90; 
+          const durationHours = distKm / speed;
+          
+          const days = Math.floor(durationHours / 24);
+          const hours = Math.floor(durationHours % 24);
+          const minutes = Math.round((durationHours % 1) * 60);
+
+          let durationStr = "";
+          if (days > 0) durationStr += `${days}j `;
+          if (hours > 0 || days === 0) durationStr += `${hours}h `;
+          durationStr += `${minutes}min`;
 
           setStats({
             distance: `${distKm.toLocaleString()} km`,
-            duration: hours > 24 ? `${Math.floor(hours/24)}j ${hours%24}h` : `${hours}h ${minutes}min`
+            duration: durationStr
           });
 
-          // Convert GeoJSON [lon, lat] to Leaflet [lat, lon]
-          const points = route.geometry.coordinates.map((coord: [number, number]) => [coord[1], coord[0]] as [number, number]);
+          let points = route.geometry.coordinates.map((coord: [number, number]) => [coord[1], coord[0]] as [number, number]);
+          
+          // Fix for "Gibraltar gap": if the last point is far from the destination, add a final segment
+          const lastPoint = points[points.length - 1];
+          const distToDest = Math.sqrt(Math.pow(lastPoint[0] - to.lat, 2) + Math.pow(lastPoint[1] - to.lon, 2));
+          if (distToDest > 0.1) { // roughly 10km
+            points.push([to.lat, to.lon]);
+          }
+
           setRoutePath(points);
+        } else {
+          throw new Error("No route found");
         }
       } catch (error) {
-        console.error("Routing error:", error);
+        // Ultimate fallback if OSRM fails completely
+        const speed = mode === 'walking' ? 5 : 90;
+        const durationHours = directDist / speed;
+        setStats({
+          distance: `${directDist.toLocaleString()} km`,
+          duration: `${Math.floor(durationHours)}h ${Math.round((durationHours % 1) * 60)}min`
+        });
+        setRoutePath([[from.lat, from.lon], [to.lat, to.lon]]);
       } finally {
         setIsLoading(false);
       }
