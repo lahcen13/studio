@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useEffect, useState, useMemo } from 'react';
@@ -9,9 +10,10 @@ interface JourneyMapProps {
   from: Location;
   to: Location;
   mode: TransportMode;
+  customPath?: [number, number][] | null;
 }
 
-export const JourneyMap = ({ from, to, mode }: JourneyMapProps) => {
+export const JourneyMap = ({ from, to, mode, customPath }: JourneyMapProps) => {
   const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
@@ -25,8 +27,12 @@ export const JourneyMap = ({ from, to, mode }: JourneyMapProps) => {
   }, []);
 
   const routePositions = useMemo(() => {
+    if (customPath && customPath.length > 0) {
+      return customPath;
+    }
+
     const points: [number, number][] = [[from.lat, from.lon]];
-    const segments = mode === 'walking' ? 50 : mode === 'car' ? 20 : 30;
+    const segments = 40;
 
     for (let i = 1; i < segments; i++) {
       const ratio = i / segments;
@@ -34,22 +40,15 @@ export const JourneyMap = ({ from, to, mode }: JourneyMapProps) => {
       const lon = from.lon + (to.lon - from.lon) * ratio;
 
       if (mode === 'plane') {
-        // Create an arc by adding a "height" offset to the midpoint
         const arcHeight = Math.sin(Math.PI * ratio) * 2.5; 
         points.push([lat + arcHeight, lon]);
-      } else if (mode === 'car') {
-        // Simulate road segments with medium noise
-        const noise = (Math.random() - 0.5) * 0.15;
-        points.push([lat + noise, lon + noise]);
-      } else if (mode === 'walking') {
-        // Simulate organic paths with high noise
-        const noise = (Math.random() - 0.5) * 0.05;
-        points.push([lat + noise, lon + noise]);
+      } else {
+        points.push([lat, lon]);
       }
     }
     points.push([to.lat, to.lon]);
     return points;
-  }, [from, to, mode]);
+  }, [from, to, mode, customPath]);
 
   const tileUrl = useMemo(() => {
     switch (mode) {
@@ -81,7 +80,7 @@ export const JourneyMap = ({ from, to, mode }: JourneyMapProps) => {
         zoom={5}
         scrollWheelZoom={false}
         className="h-full w-full z-0"
-        key={mode} // Forces re-render of map when mode changes for smooth tile update
+        key={`${mode}-${from.lat}-${to.lat}`} 
       >
         <TileLayer
           attribution='&copy; StellarPath'

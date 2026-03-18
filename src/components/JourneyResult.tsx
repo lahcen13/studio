@@ -1,8 +1,9 @@
+
 "use client";
 
 import React, { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Clock, Map as MapIcon, Navigation, ArrowLeft, Plane, Car, Footprints } from 'lucide-react';
+import { Clock, Map as MapIcon, Navigation, ArrowLeft, Plane, Car, Footprints, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Location, TransportMode } from './TravelForm';
 import { cn } from '@/lib/utils';
@@ -29,38 +30,65 @@ interface JourneyResultProps {
 
 export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyResultProps) => {
   const [stats, setStats] = useState({ distance: '...', duration: '...' });
+  const [routePath, setRoutePath] = useState<[number, number][] | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
-    const R = 6371; 
-    const dLat = (to.lat - from.lat) * Math.PI / 180;
-    const dLon = (to.lon - from.lon) * Math.PI / 180;
-    const a = 
-      Math.sin(dLat/2) * Math.sin(dLat/2) +
-      Math.cos(from.lat * Math.PI / 180) * Math.cos(to.lat * Math.PI / 180) * 
-      Math.sin(dLon/2) * Math.sin(dLon/2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-    let dist = R * c;
-    
-    let speed = 850; // default plane
-    let detourFactor = 1.0;
+    const fetchRoute = async () => {
+      if (mode === 'plane') {
+        // Simple Haversine for plane
+        const R = 6371; 
+        const dLat = (to.lat - from.lat) * Math.PI / 180;
+        const dLon = (to.lon - from.lon) * Math.PI / 180;
+        const a = 
+          Math.sin(dLat/2) * Math.sin(dLat/2) +
+          Math.cos(from.lat * Math.PI / 180) * Math.cos(to.lat * Math.PI / 180) * 
+          Math.sin(dLon/2) * Math.sin(dLon/2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        const dist = Math.round(R * c);
+        const totalHours = dist / 850;
+        const durH = Math.floor(totalHours);
+        const durM = Math.round((totalHours % 1) * 60);
 
-    if (mode === 'car') {
-      speed = 90;
-      detourFactor = 1.2;
-    } else if (mode === 'walking') {
-      speed = 5;
-      detourFactor = 1.3;
-    }
+        setStats({
+          distance: `${dist.toLocaleString()} km`,
+          duration: `${durH}h ${durM}min`
+        });
+        setRoutePath(null); // Let JourneyMap handle the arc
+        return;
+      }
 
-    const finalDist = Math.round(dist * detourFactor);
-    const totalHours = finalDist / speed;
-    const durH = Math.floor(totalHours);
-    const durM = Math.round((totalHours % 1) * 60);
-    
-    setStats({
-      distance: `${finalDist.toLocaleString()} km`,
-      duration: durH > 24 ? `${Math.floor(durH/24)}j ${durH%24}h` : `${durH}h ${durM}min`
-    });
+      setIsLoading(true);
+      try {
+        const profile = mode === 'car' ? 'driving' : 'foot';
+        const res = await fetch(`https://router.project-osrm.org/route/v1/${profile}/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`);
+        const data = await res.json();
+
+        if (data.routes && data.routes[0]) {
+          const route = data.routes[0];
+          const distKm = Math.round(route.distance / 1000);
+          const durationSec = route.duration;
+          
+          const hours = Math.floor(durationSec / 3600);
+          const minutes = Math.round((durationSec % 3600) / 60);
+
+          setStats({
+            distance: `${distKm.toLocaleString()} km`,
+            duration: hours > 24 ? `${Math.floor(hours/24)}j ${hours%24}h` : `${hours}h ${minutes}min`
+          });
+
+          // Convert GeoJSON [lon, lat] to Leaflet [lat, lon]
+          const points = route.geometry.coordinates.map((coord: [number, number]) => [coord[1], coord[0]] as [number, number]);
+          setRoutePath(points);
+        }
+      } catch (error) {
+        console.error("Routing error:", error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchRoute();
   }, [from, to, mode]);
 
   return (
@@ -77,7 +105,6 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
             Modifier
           </Button>
 
-          {/* Inline Mode Switcher */}
           <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
             {[
               { id: 'plane', icon: Plane },
@@ -100,12 +127,16 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
           <div className="flex items-center gap-3">
             <span className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground font-bold hidden sm:inline">Système Actif</span>
             <div className="h-10 w-10 glass-card rounded-full flex items-center justify-center border-white/10">
-              <Navigation className="h-4 w-4 text-accent animate-pulse" />
+              {isLoading ? (
+                <Loader2 className="h-4 w-4 text-accent animate-spin" />
+              ) : (
+                <Navigation className="h-4 w-4 text-accent animate-pulse" />
+              )}
             </div>
           </div>
         </div>
 
-        <JourneyMap from={from} to={to} mode={mode} />
+        <JourneyMap from={from} to={to} mode={mode} customPath={routePath} />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
           <div className="glass-card p-6 rounded-3xl flex items-center gap-4 border-white/5">
@@ -130,8 +161,8 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
         </div>
 
         <div className="flex flex-col sm:flex-row gap-4 pt-2">
-          <Button className="flex-1 h-14 rounded-2xl btn-brilliant font-bold">
-            Confirmer le Voyage
+          <Button className="flex-1 h-14 rounded-2xl btn-brilliant font-bold" disabled={isLoading}>
+            {isLoading ? "Calcul en cours..." : "Confirmer le Voyage"}
           </Button>
         </div>
       </div>
