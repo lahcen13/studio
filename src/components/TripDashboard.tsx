@@ -17,18 +17,20 @@ interface TripDashboardProps {
 
 export const TripDashboard = ({ onEditTrip }: TripDashboardProps) => {
   const db = useFirestore();
-  const { user } = useUser();
+  const { user, isUserLoading: isAuthLoading } = useUser();
 
   const tripsQuery = useMemoFirebase(() => {
-    if (!db || !user) return null;
+    if (!db || !user?.uid) return null;
     return query(
       collection(db, 'trips'),
       where('ownerId', '==', user.uid),
       orderBy('createdAt', 'desc')
     );
-  }, [db, user]);
+  }, [db, user?.uid]);
 
-  const { data: trips, isLoading } = useCollection(tripsQuery);
+  const { data: trips, isLoading: isDataLoading } = useCollection(tripsQuery);
+
+  const isLoading = isAuthLoading || isDataLoading;
 
   if (isLoading) {
     return (
@@ -40,7 +42,7 @@ export const TripDashboard = ({ onEditTrip }: TripDashboardProps) => {
 
   if (!trips || trips.length === 0) {
     return (
-      <div className="glass-card rounded-[3rem] p-12 text-center space-y-6">
+      <div className="glass-card rounded-[3rem] p-12 text-center space-y-6 animate-fade-in-up">
         <div className="h-20 w-20 bg-primary/10 rounded-full flex items-center justify-center mx-auto border border-primary/20">
           <Calendar className="h-10 w-10 text-primary" />
         </div>
@@ -61,7 +63,7 @@ export const TripDashboard = ({ onEditTrip }: TripDashboardProps) => {
   };
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-fade-in-up">
       {trips.map((trip) => (
         <Card 
           key={trip.id} 
@@ -91,35 +93,35 @@ export const TripDashboard = ({ onEditTrip }: TripDashboardProps) => {
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <div className="flex -space-x-2">
-                {trip.steps.slice(0, 3).map((step: any, idx: number) => (
+                {trip.steps?.slice(0, 3).map((step: any, idx: number) => (
                   <div key={idx} className="h-8 w-8 rounded-full bg-primary/20 border-2 border-background flex items-center justify-center">
                     {step.mode === 'plane' ? <Plane className="h-3 w-3 text-primary" /> : 
                      step.mode === 'car' ? <Car className="h-3 w-3 text-primary" /> : 
                      <Footprints className="h-3 w-3 text-primary" />}
                   </div>
                 ))}
-                {trip.steps.length > 3 && (
+                {trip.steps?.length > 3 && (
                   <div className="h-8 w-8 rounded-full bg-white/5 border-2 border-background flex items-center justify-center text-[10px] font-bold">
                     +{trip.steps.length - 3}
                   </div>
                 )}
               </div>
               <span className="text-xs font-medium text-muted-foreground">
-                {trip.steps.length} étape{trip.steps.length > 1 ? 's' : ''}
+                {trip.steps?.length || 0} étape{trip.steps?.length > 1 ? 's' : ''}
               </span>
             </div>
 
             <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
               <div 
                 className="h-full bg-primary transition-all duration-500" 
-                style={{ width: `${(trip.steps.filter((s: any) => s.completed).length / trip.steps.length) * 100}%` }}
+                style={{ width: `${trip.steps?.length ? (trip.steps.filter((s: any) => s.completed).length / trip.steps.length) * 100 : 0}%` }}
               />
             </div>
           </div>
 
           <div className="flex justify-between items-center pt-2">
             <span className="text-[10px] font-bold uppercase tracking-widest text-primary">
-              {trip.steps.filter((s: any) => s.completed).length} / {trip.steps.length} Terminé
+              {trip.steps?.filter((s: any) => s.completed).length || 0} / {trip.steps?.length || 0} Terminé
             </span>
             <div className="h-8 w-8 bg-white/5 rounded-xl flex items-center justify-center group-hover:bg-primary/20 group-hover:text-primary transition-colors">
               <ChevronRight className="h-4 w-4" />

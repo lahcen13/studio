@@ -3,104 +3,45 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * STELLARPATH SECURITY RULES DOCUMENTATION
-     *
-     * Core Philosophy:
-     * This ruleset implements a dual-access model for travel itineraries. It prioritizes 
-     * user privacy and ownership while enabling public sharing via deep links.
-     *
-     * Data Structure:
-     * - /trips/{tripId}: User-generated itineraries. Secured via 'ownerId' for 
-     *   private management and 'shareId' for public visibility.
-     * - /cities/{cityId}: A read-only global registry of cities used for exploration features.
-     * - /admin_roles/{userId}: Internal collection for managing administrative privileges.
-     *
-     * Key Security Decisions:
-     * 1. Ownership Denormalization: Every Trip document contains an 'ownerId' field. 
-     *    This allows for O(1) authorization checks without expensive cross-document lookups.
-     * 2. Public Read / Private List: Individual trips are publicly accessible via their 
-     *    ID (supporting the shareId/deep-link requirement), but the ability to list 
-     *    multiple trips is strictly restricted to the document owner.
-     * 3. Administrative Locking: The 'cities' collection is publicly readable but 
-     *    restricted to users with an entry in the 'admin_roles' collection for writes.
-     * 4. Relational Integrity: On trip creation, rules enforce that the 'ownerId' 
-     *    in the data matches the authenticated user's UID.
+     * STELLARPATH SECURITY RULES
+     * Dual-access model: Private ownership for management, Public access for sharing.
      */
 
-    // --- HELPER FUNCTIONS ---
-
-    /** Checks if the request is from an authenticated user (including anonymous). */
     function isSignedIn() {
       return request.auth != null;
     }
 
-    /** Validates that the user ID matches the authenticated user's UID. */
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    /** Ensures a document exists and belongs to the authenticated user. */
-    function isExistingOwner(userId) {
-      return resource != null && isOwner(userId);
-    }
-
-    /** 
-     * Checks if the user has administrative privileges. 
-     * Relies on a dedicated 'admin_roles' collection for DBAC.
-     */
-    function isAdmin() {
-      return isSignedIn() && exists(/databases/$(database)/documents/admin_roles/$(request.auth.uid));
-    }
-
     // --- COLLECTION RULES ---
 
-    /**
-     * @description Rules for user travel itineraries. Allows public viewing via ID but restricts listing and modification to the owner.
-     * @path /trips/{tripId}
-     * @allow (get) Any user with the trip link can view the details.
-     * @allow (list) An authenticated user can list trips where 'ownerId' matches their UID.
-     * @deny (create) Reject if 'ownerId' in the data does not match 'request.auth.uid'.
-     * @principle Ownership-based writes and public-read-by-id for sharing.
-     */
     match /trips/{tripId} {
-      // READS: 'get' is public for sharing; 'list' is owner-only for privacy.
+      // get: Public pour permettre le partage d'itinéraire via lien profond.
       allow get: if true;
+      
+      // list: Autorisé uniquement si la requête est filtrée par l'UID de l'utilisateur.
+      // Firestore applique cette règle comme un filtre automatique sur la requête.
       allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
 
-      // WRITES: Restricted to owners. Enforces relational integrity on ownerId.
+      // create: L'utilisateur doit être connecté et l'ownerId doit correspondre à son UID.
       allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid;
-      allow update: if isExistingOwner(resource.data.ownerId) && request.resource.data.ownerId == resource.data.ownerId;
-      allow delete: if isExistingOwner(resource.data.ownerId);
+      
+      // update/delete: Réservé au propriétaire.
+      allow update, delete: if isSignedIn() && resource.data.ownerId == request.auth.uid;
     }
 
-    /**
-     * @description Global city registry for the 'Surprise me' feature.
-     * @path /cities/{cityId}
-     * @allow (get, list) Any user can view the city list.
-     * @deny (write) Any non-admin user attempting to modify city data.
-     * @principle Read-only public reference data with admin-only management.
-     */
     match /cities/{cityId} {
-      // READS: Publicly available for all features.
-      allow get, list: if true;
-
-      // WRITES: Restricted to administrative accounts.
-      allow create, update, delete: if isAdmin();
+      allow read: if true;
+      allow write: if false; // Lecture seule pour les données de référence
     }
 
-    /**
-     * @description Internal collection used to define administrative roles.
-     * @path /admin_roles/{userId}
-     * @allow (get) Authenticated users can check their own role status for rule evaluation.
-     * @deny (list, write) Prevents listing administrators or self-elevating privileges.
-     * @principle Database-level Role Based Access Control (RBAC).
-     */
     match /admin_roles/{userId} {
-      allow get: if isSignedIn();
-      allow list, create, update, delete: if false;
+      allow get: if isSignedIn() && request.auth.uid == userId;
+      allow list, write: if false;
     }
 
-    // --- GLOBAL DEFAULT ---
     match /{path=**} {
       allow read, write: if false;
     }
