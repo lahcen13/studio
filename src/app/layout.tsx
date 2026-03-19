@@ -2,10 +2,11 @@
 import type {Metadata} from 'next';
 import './globals.css';
 import 'leaflet/dist/leaflet.css';
+import { FirebaseClientProvider } from '@/firebase';
 
 export const metadata: Metadata = {
-  title: 'StellarPath | Journey Visualization',
-  description: 'Experience your travel route with interactive design.',
+  title: 'StellarPath | Multi-Step Journey Planner',
+  description: 'Planifiez vos voyages complexes avec plusieurs modes de transport.',
 };
 
 export default function RootLayout({
@@ -20,7 +21,11 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
       </head>
-      <body className="font-body min-h-screen">{children}</body>
+      <body className="font-body min-h-screen bg-background text-foreground">
+        <FirebaseClientProvider>
+          {children}
+        </FirebaseClientProvider>
+      </body>
     </html>
   );
 }

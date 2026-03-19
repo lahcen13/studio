@@ -1,120 +1,72 @@
+
 {
   "entities": {
     "Trip": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Trip",
+      "title": "Trip Plan",
       "type": "object",
-      "description": "Represents a user's searched or planned travel itinerary, including departure and destination details, calculated journey metrics, and sharing information.",
+      "description": "Représente un plan de voyage complet composé de plusieurs étapes multi-modales.",
       "properties": {
         "id": {
+          "type": "string"
+        },
+        "title": {
           "type": "string",
-          "description": "Unique identifier for the Trip entity."
+          "description": "Le nom donné au voyage par l'utilisateur."
         },
-        "departureCityName": {
+        "ownerId": {
           "type": "string",
-          "description": "The name of the departure city as entered or identified by the user."
+          "description": "ID de l'utilisateur propriétaire du voyage."
         },
-        "destinationCityName": {
-          "type": "string",
-          "description": "The name of the destination city as entered or identified by the user."
-        },
-        "departureLatitude": {
-          "type": "number",
-          "description": "The latitude coordinate of the departure location."
-        },
-        "departureLongitude": {
-          "type": "number",
-          "description": "The longitude coordinate of the departure location."
-        },
-        "destinationLatitude": {
-          "type": "number",
-          "description": "The latitude coordinate of the destination location."
-        },
-        "destinationLongitude": {
-          "type": "number",
-          "description": "The longitude coordinate of the destination location."
-        },
-        "estimatedDurationHours": {
-          "type": "number",
-          "description": "The estimated duration of the journey in hours, based on typical travel speeds."
-        },
-        "estimatedDistanceKm": {
-          "type": "number",
-          "description": "The estimated distance of the journey in kilometers."
-        },
-        "jetLagOffsetHours": {
-          "type": "number",
-          "description": "The calculated time zone difference between the departure and destination cities in hours."
-        },
-        "shareId": {
-          "type": "string",
-          "description": "A unique identifier used for deep linking to this specific trip's details for sharing purposes."
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": "string" },
+              "from": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string" },
+                  "lat": { "type": "number" },
+                  "lon": { "type": "number" }
+                }
+              },
+              "to": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string" },
+                  "lat": { "type": "number" },
+                  "lon": { "type": "number" }
+                }
+              },
+              "mode": {
+                "type": "string",
+                "enum": ["plane", "car", "walking"]
+              },
+              "completed": {
+                "type": "boolean"
+              }
+            }
+          }
         },
         "createdAt": {
           "type": "string",
-          "description": "Timestamp indicating when this trip record was created or last searched.",
           "format": "date-time"
         }
       },
       "required": [
         "id",
-        "departureCityName",
-        "destinationCityName",
-        "departureLatitude",
-        "departureLongitude",
-        "destinationLatitude",
-        "destinationLongitude",
-        "estimatedDurationHours",
-        "estimatedDistanceKm",
-        "jetLagOffsetHours",
-        "shareId",
+        "title",
+        "ownerId",
+        "steps",
         "createdAt"
-      ]
-    },
-    "City": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "City",
-      "type": "object",
-      "description": "Represents a geographic city, used primarily for features like random destination exploration and storing pre-defined city data.",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the City entity."
-        },
-        "name": {
-          "type": "string",
-          "description": "The official name of the city."
-        },
-        "country": {
-          "type": "string",
-          "description": "The country where the city is located."
-        },
-        "latitude": {
-          "type": "number",
-          "description": "The latitude coordinate of the city's central point."
-        },
-        "longitude": {
-          "type": "number",
-          "description": "The longitude coordinate of the city's central point."
-        },
-        "isTouristic": {
-          "type": "boolean",
-          "description": "A flag indicating if the city is considered a major tourist destination, used for features like random destination selection."
-        }
-      },
-      "required": [
-        "id",
-        "name",
-        "country",
-        "latitude",
-        "longitude",
-        "isTouristic"
       ]
     }
   },
   "auth": {
     "providers": [
-      "password",
       "anonymous"
     ]
   },
@@ -127,32 +79,9 @@
           "schema": {
             "$ref": "#/backend/entities/Trip"
           },
-          "description": "Stores individual user-searched or planned travel itineraries. Each document includes a denormalized 'ownerId' field (nullable string for anonymous users, actual UID for authenticated users) for ownership-based authorization, allowing users to list their own trips efficiently. The 'shareId' field is a unique identifier used for public deep linking and sharing.",
-          "params": [
-            {
-              "name": "tripId",
-              "description": "The unique identifier for a specific trip itinerary. This often matches the 'shareId' for deep linking."
-            }
-          ]
-        }
-      },
-      {
-        "path": "/cities/{cityId}",
-        "definition": {
-          "entityName": "City",
-          "schema": {
-            "$ref": "#/backend/entities/City"
-          },
-          "description": "Publicly readable collection of pre-defined major cities. These documents are used for features such as random destination selection ('Surprise me'). Write access is restricted to administrators, typically managed by a separate administrator roles collection.",
-          "params": [
-            {
-              "name": "cityId",
-              "description": "The unique identifier for a specific city."
-            }
-          ]
+          "description": "Stocke les plans de voyage complets des utilisateurs. L'accès est restreint au propriétaire via ownerId."
         }
       }
-    ],
-    "reasoning": "The Firestore structure for StellarPath is designed following the core principles of Authorization Independence, Clarity of Intent, DBAC, and QAPs, prioritizing security, scalability, and debuggability.Two top-level collections are recommended:\n\n1.  \"/trips/{tripId}\": This collection stores all user-generated or searched travel itineraries. Each document within this collection represents a 'Trip' entity. To achieve **Authorization Independence**, each 'Trip' document will include a denormalized `ownerId` field (nullable for anonymous users, `request.auth.uid` for authenticated users). This allows security rules to evaluate ownership directly from the document itself, eliminating the need for `get()` operations on parent user documents. The `shareId` field, also part of the 'Trip' document, is critical for deep linking and enabling public read access to specific trip details. Rules can efficiently verify `request.resource.data.shareId` or `path.id` for public sharing without complex lookups. For **QAPs (Rules are not Filters)**, users can efficiently list their own trips by querying `db.collection('trips').where('ownerId', '==', request.auth.uid)`, which is fully supported by Firestore security rules.\n\n2.  \"/cities/{cityId}\": This collection stores pre-defined 'City' entities, primarily used for the 'Random Exploration' feature. These documents are designed to be publicly readable, offering a consistent and homogeneous security posture across the collection, which adheres to **Structural Segregation**. Write, update, and delete access to this collection should be restricted to administrators. This is typically managed via a separate 'roles' collection (e.g., '/admin_roles/{uid}') where the presence of a user's UID grants administrative privileges, embodying the **DBAC** principle. Since the data is publicly readable, `list` operations (QAPs) are inherently simple and efficient, as all users can read all cities or filter by fields like `isTouristic`.\n\nThis design leverages denormalization of authorization contexts (like `ownerId` in `Trip` documents) and clear structural segregation to ensure that security rules remain simple, explicit, and performant, avoiding common pitfalls like `get()` dependencies and unscalable `list` operations."
+    ]
   }
 }
