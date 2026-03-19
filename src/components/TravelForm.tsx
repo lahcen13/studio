@@ -35,7 +35,6 @@ export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
   const [isSearchingTo, setIsSearchingTo] = useState(false);
   const [error, setError] = useState('');
 
-  // Determine which icons to show based on mode
   const getFieldIcons = () => {
     switch (mode) {
       case 'car':
@@ -62,7 +61,6 @@ export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
     try {
       const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=6&lang=${language}`);
       if (!res.ok) {
-        console.warn('Geocoding API responded with error', res.status);
         setSuggestions([]);
         return;
       }
@@ -90,7 +88,7 @@ export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
       
       setSuggestions(results);
     } catch (err) {
-      console.error("Geocoding fetch error", err);
+      // Handle network errors silently to avoid crashing the UI
       setSuggestions([]);
     } finally {
       setLoading(false);

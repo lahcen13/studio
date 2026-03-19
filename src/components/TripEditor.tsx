@@ -80,14 +80,14 @@ interface Step {
 }
 
 const STELLAR_COLORS = [
-  '#4A26DE', // Purple (Primary)
-  '#46A9FA', // Blue (Accent)
-  '#10b981', // Green
-  '#f59e0b', // Orange
-  '#ec4899', // Pink
-  '#06b6d4', // Cyan
-  '#8b5cf6', // Violet
-  '#f43f5e'  // Rose
+  '#4A26DE', 
+  '#46A9FA', 
+  '#10b981', 
+  '#f59e0b', 
+  '#ec4899', 
+  '#06b6d4', 
+  '#8b5cf6', 
+  '#f43f5e'  
 ];
 
 const PORTS = [
