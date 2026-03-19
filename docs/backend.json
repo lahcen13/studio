@@ -51,6 +51,10 @@
               "hidden": {
                 "type": "boolean",
                 "description": "Si l'étape doit être masquée sur la carte."
+              },
+              "color": {
+                "type": "string",
+                "description": "Code couleur hexadécimal pour le tracé de l'étape."
               }
             }
           }

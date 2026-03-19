@@ -13,6 +13,7 @@ interface MapStep {
   path?: [number, number][] | null;
   completed?: boolean;
   hidden?: boolean;
+  color?: string;
 }
 
 interface JourneyMapProps {
@@ -49,12 +50,11 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
   const allSteps = useMemo(() => {
     if (steps && steps.length > 0) return steps;
     if (from && to && mode) {
-      return [{ from, to, mode, path: customPath, completed: false, hidden: false }];
+      return [{ from, to, mode, path: customPath, completed: false, hidden: false, color: '#4A26DE' }];
     }
     return [];
   }, [steps, from, to, mode, customPath]);
 
-  // Filtrer les étapes masquées
   const visibleSteps = useMemo(() => allSteps.filter(s => !s.hidden), [allSteps]);
 
   const segments = useMemo(() => {
@@ -125,10 +125,7 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
             <Polyline
               positions={segments[idx]}
               pathOptions={{
-                color: step.completed ? '#6b7280' : // Gris si terminé
-                       step.mode === 'plane' ? 'hsl(var(--primary))' : 
-                       step.mode === 'car' ? 'hsl(var(--accent))' : 
-                       '#10b981',
+                color: step.completed ? '#6b7280' : (step.color || '#4A26DE'),
                 weight: step.mode === 'walking' ? 3 : 4,
                 dashArray: step.mode === 'plane' ? '12, 12' : 'none',
                 lineCap: 'round',

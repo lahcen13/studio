@@ -21,10 +21,12 @@ import {
   Loader2,
   Map as MapIcon,
   Eye,
-  EyeOff
+  EyeOff,
+  Palette
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import dynamic from 'next/dynamic';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 const JourneyMap = dynamic(
   () => import('./JourneyMap').then((mod) => mod.JourneyMap),
@@ -51,7 +53,19 @@ interface Step {
   mode: TransportMode;
   completed: boolean;
   hidden?: boolean;
+  color?: string;
 }
+
+const STELLAR_COLORS = [
+  '#4A26DE', // Purple (Primary)
+  '#46A9FA', // Blue (Accent)
+  '#10b981', // Green
+  '#f59e0b', // Orange
+  '#ec4899', // Pink
+  '#06b6d4', // Cyan
+  '#8b5cf6', // Violet
+  '#f43f5e'  // Rose
+];
 
 export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
   const db = useFirestore();
@@ -76,6 +90,9 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
   }, [tripData]);
 
   const handleAddStep = (data: { from: Location; to: Location; mode: TransportMode }) => {
+    // Choisir une couleur par défaut basée sur le nombre d'étapes existantes pour varier les couleurs
+    const colorIndex = steps.length % STELLAR_COLORS.length;
+    
     const newStep: Step = {
       id: Math.random().toString(36).substr(2, 9),
       title: `${data.from.name.split(',')[0]} → ${data.to.name.split(',')[0]}`,
@@ -83,7 +100,8 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
       to: data.to,
       mode: data.mode,
       completed: false,
-      hidden: false
+      hidden: false,
+      color: STELLAR_COLORS[colorIndex]
     };
     setSteps([...steps, newStep]);
     setShowForm(false);
@@ -99,6 +117,10 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
 
   const toggleVisibility = (id: string) => {
     setSteps(steps.map(s => s.id === id ? { ...s, hidden: !s.hidden } : s));
+  };
+
+  const updateStepColor = (id: string, color: string) => {
+    setSteps(steps.map(s => s.id === id ? { ...s, color } : s));
   };
 
   const saveTrip = () => {
@@ -176,14 +198,13 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 mb-0.5">
-                        {step.mode === 'plane' ? <Plane className="h-3 w-3 text-primary" /> : 
-                         step.mode === 'car' ? <Car className="h-3 w-3 text-accent" /> : 
-                         <Footprints className="h-3 w-3 text-[#10b981]" />}
+                        {step.mode === 'plane' ? <Plane className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} /> : 
+                         step.mode === 'car' ? <Car className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} /> : 
+                         <Footprints className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} />}
                         <span className={cn(
                           "text-[8px] md:text-[9px] font-bold uppercase tracking-widest",
-                          step.completed ? "text-muted-foreground" :
-                          step.mode === 'plane' ? "text-primary" : step.mode === 'car' ? "text-accent" : "text-[#10b981]"
-                        )}>
+                          step.completed ? "text-muted-foreground" : ""
+                        )} style={{ color: step.completed ? undefined : step.color }}>
                           {step.completed ? 'Mission Accomplie' : 
                            step.mode === 'plane' ? 'Saut Aérien' : 
                            step.mode === 'car' ? 'Transit Routier' : 
@@ -194,6 +215,29 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
                     </div>
 
                     <div className="flex items-center gap-1 opacity-100 lg:opacity-0 group-hover:opacity-100 transition-opacity">
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button size="icon" variant="ghost" className="h-8 w-8 rounded-lg" disabled={step.completed}>
+                            <div className="h-4 w-4 rounded-full border border-white/20" style={{ backgroundColor: step.completed ? '#6b7280' : step.color }} />
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-40 p-2 glass-card border-white/10 rounded-xl">
+                          <div className="grid grid-cols-4 gap-2">
+                            {STELLAR_COLORS.map((c) => (
+                              <button
+                                key={c}
+                                className={cn(
+                                  "h-6 w-6 rounded-full border border-white/10 transition-transform hover:scale-110",
+                                  step.color === c && "ring-2 ring-primary ring-offset-2 ring-offset-background"
+                                )}
+                                style={{ backgroundColor: c }}
+                                onClick={() => updateStepColor(step.id, c)}
+                              />
+                            ))}
+                          </div>
+                        </PopoverContent>
+                      </Popover>
+
                       <Button size="icon" variant="ghost" className="h-8 w-8 rounded-lg" onClick={() => toggleVisibility(step.id)}>
                         {step.hidden ? <EyeOff className="h-4 w-4 text-muted-foreground" /> : <Eye className="h-4 w-4 text-primary" />}
                       </Button>
