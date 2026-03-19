@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from 'react';
@@ -17,9 +18,10 @@ export interface Location {
 
 interface TravelFormProps {
   onSubmit: (data: { from: Location; to: Location; mode: TransportMode }) => void;
+  compact?: boolean;
 }
 
-export const TravelForm = ({ onSubmit }: TravelFormProps) => {
+export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
   const [fromQuery, setFromQuery] = useState('');
   const [toQuery, setToQuery] = useState('');
   const [mode, setMode] = useState<TransportMode>('plane');
@@ -107,19 +109,21 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
   };
 
   return (
-    <div className="w-full max-w-md animate-fade-in-up">
-      <div className="glass-card p-8 rounded-3xl space-y-8">
-        <div className="text-center space-y-2">
-          <h1 className="font-headline text-4xl font-bold tracking-tight bg-gradient-to-r from-white to-white/60 bg-clip-text text-transparent">
-            StellarPath
-          </h1>
-          <p className="text-muted-foreground text-sm font-medium">
-            Choisissez votre mode de voyage holographique.
-          </p>
-        </div>
+    <div className={cn("w-full mx-auto animate-fade-in-up", !compact && "max-w-md")}>
+      <div className={cn("glass-card rounded-[2rem] space-y-4 md:space-y-6", compact ? "p-5 md:p-6" : "p-6 md:p-8")}>
+        {!compact && (
+          <div className="text-center space-y-2">
+            <h1 className="font-headline text-3xl md:text-4xl font-bold tracking-tight bg-gradient-to-r from-white to-white/60 bg-clip-text text-transparent">
+              StellarPath
+            </h1>
+            <p className="text-muted-foreground text-xs md:text-sm font-medium">
+              Choisissez votre mode de voyage holographique.
+            </p>
+          </div>
+        )}
 
         {/* Transport Mode Selector */}
-        <div className="flex justify-center gap-4 p-1 bg-white/5 rounded-2xl border border-white/10">
+        <div className="flex justify-center gap-2 md:gap-4 p-1 bg-white/5 rounded-xl md:rounded-2xl border border-white/10">
           {[
             { id: 'plane', icon: Plane },
             { id: 'car', icon: Car },
@@ -130,25 +134,25 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
               type="button"
               onClick={() => setMode(item.id as TransportMode)}
               className={cn(
-                "flex-1 flex flex-col items-center justify-center py-3 rounded-xl transition-all duration-300",
+                "flex-1 flex flex-col items-center justify-center py-2 md:py-3 rounded-lg md:rounded-xl transition-all duration-300",
                 mode === item.id 
                   ? "bg-primary/20 text-white shadow-[0_0_15px_rgba(74,38,222,0.3)] border border-primary/30" 
                   : "text-muted-foreground hover:bg-white/5"
               )}
             >
-              <item.icon className={cn("h-6 w-6 mb-1", mode === item.id ? "animate-pulse" : "")} />
+              <item.icon className={cn("h-5 w-5 md:h-6 md:w-6", mode === item.id ? "animate-pulse" : "")} />
             </button>
           ))}
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="space-y-4">
-            <div className="space-y-2 relative z-30">
-              <Label htmlFor="from" className="text-xs uppercase tracking-widest text-muted-foreground ml-1">
+        <form onSubmit={handleSubmit} className="space-y-4 md:space-y-6">
+          <div className="space-y-3 md:space-y-4">
+            <div className="space-y-1 md:space-y-2 relative z-30">
+              <Label htmlFor="from" className="text-[10px] uppercase tracking-widest text-muted-foreground ml-1">
                 Départ
               </Label>
               <div className="relative">
-                <PlaneTakeoff className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-primary/70" />
+                <PlaneTakeoff className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 md:h-5 md:w-5 text-primary/70" />
                 <Input
                   id="from"
                   placeholder="Ex: Marseille, France"
@@ -157,7 +161,7 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
                     setFromQuery(e.target.value);
                     setSelectedFrom(null);
                   }}
-                  className="pl-10 h-14 bg-white/5 border-white/10 focus:border-primary/50 focus:ring-primary/20 rounded-2xl"
+                  className="pl-9 md:pl-10 h-12 md:h-14 bg-white/5 border-white/10 focus:border-primary/50 focus:ring-primary/20 rounded-xl md:rounded-2xl text-sm"
                   autoComplete="off"
                 />
                 {isSearchingFrom && (
@@ -166,12 +170,12 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
               </div>
               
               {fromSuggestions.length > 0 && !selectedFrom && (
-                <div className="absolute z-50 w-full mt-2 bg-card/95 backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] max-h-60 overflow-y-auto">
+                <div className="absolute z-50 w-full mt-1 md:mt-2 bg-card/95 backdrop-blur-xl border border-white/10 rounded-xl md:rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] max-h-48 md:max-h-60 overflow-y-auto">
                   {fromSuggestions.map((s, i) => (
                     <button
                       key={i}
                       type="button"
-                      className="w-full px-4 py-3 text-left text-sm hover:bg-white/10 flex items-start gap-3 transition-colors border-b border-white/5 last:border-0"
+                      className="w-full px-3 md:px-4 py-2 md:py-3 text-left text-xs md:text-sm hover:bg-white/10 flex items-start gap-3 transition-colors border-b border-white/5 last:border-0"
                       onClick={() => {
                         setSelectedFrom(s);
                         setFromQuery(s.name);
@@ -186,24 +190,24 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
               )}
             </div>
 
-            <div className="flex justify-center -my-4 relative z-20">
+            <div className="flex justify-center -my-3 md:-my-4 relative z-20">
               <Button
                 type="button"
                 variant="outline"
                 size="icon"
                 onClick={handleSwap}
-                className="rounded-full h-10 w-10 bg-card border-white/10 hover:bg-white/10 hover:text-accent transition-transform hover:rotate-180 duration-500"
+                className="rounded-full h-8 w-8 md:h-10 md:w-10 bg-card border-white/10 hover:bg-white/10 hover:text-accent transition-transform hover:rotate-180 duration-500"
               >
-                <ArrowUpDown className="h-5 w-5" />
+                <ArrowUpDown className="h-4 w-4 md:h-5 md:w-5" />
               </Button>
             </div>
 
-            <div className="space-y-2 relative z-10">
-              <Label htmlFor="to" className="text-xs uppercase tracking-widest text-muted-foreground ml-1">
+            <div className="space-y-1 md:space-y-2 relative z-10">
+              <Label htmlFor="to" className="text-[10px] uppercase tracking-widest text-muted-foreground ml-1">
                 Destination
               </Label>
               <div className="relative">
-                <PlaneLanding className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-accent/70" />
+                <PlaneLanding className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 md:h-5 md:w-5 text-accent/70" />
                 <Input
                   id="to"
                   placeholder="Ex: Agadir, Maroc"
@@ -212,7 +216,7 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
                     setToQuery(e.target.value);
                     setSelectedTo(null);
                   }}
-                  className="pl-10 h-14 bg-white/5 border-white/10 focus:border-primary/50 focus:ring-primary/20 rounded-2xl"
+                  className="pl-9 md:pl-10 h-12 md:h-14 bg-white/5 border-white/10 focus:border-primary/50 focus:ring-primary/20 rounded-xl md:rounded-2xl text-sm"
                   autoComplete="off"
                 />
                 {isSearchingTo && (
@@ -221,12 +225,12 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
               </div>
               
               {toSuggestions.length > 0 && !selectedTo && (
-                <div className="absolute z-50 w-full mt-2 bg-card/95 backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] max-h-60 overflow-y-auto">
+                <div className="absolute z-50 w-full mt-1 md:mt-2 bg-card/95 backdrop-blur-xl border border-white/10 rounded-xl md:rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] max-h-48 md:max-h-60 overflow-y-auto">
                   {toSuggestions.map((s, i) => (
                     <button
                       key={i}
                       type="button"
-                      className="w-full px-4 py-3 text-left text-sm hover:bg-white/10 flex items-start gap-3 transition-colors border-b border-white/5 last:border-0"
+                      className="w-full px-3 md:px-4 py-2 md:py-3 text-left text-xs md:text-sm hover:bg-white/10 flex items-start gap-3 transition-colors border-b border-white/5 last:border-0"
                       onClick={() => {
                         setSelectedTo(s);
                         setToQuery(s.name);
@@ -243,7 +247,7 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
           </div>
 
           {error && (
-            <p className="text-destructive text-xs text-center font-medium animate-pulse">
+            <p className="text-destructive text-[10px] text-center font-medium animate-pulse">
               {error}
             </p>
           )}
@@ -251,7 +255,7 @@ export const TravelForm = ({ onSubmit }: TravelFormProps) => {
           <Button 
             type="submit" 
             disabled={!selectedFrom || !selectedTo}
-            className="w-full h-14 rounded-2xl font-headline text-lg font-bold btn-brilliant flex items-center justify-center gap-2 disabled:opacity-50"
+            className="w-full h-12 md:h-14 rounded-xl md:rounded-2xl font-headline text-base md:text-lg font-bold btn-brilliant flex items-center justify-center gap-2 disabled:opacity-50"
           >
             Tracer l'Itinéraire
             <Sparkles className="h-5 w-5" />
