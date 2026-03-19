@@ -21,8 +21,7 @@ import {
   Loader2,
   Map as MapIcon,
   Eye,
-  EyeOff,
-  Palette
+  EyeOff
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import dynamic from 'next/dynamic';
@@ -40,9 +39,9 @@ const JourneyMap = dynamic(
   }
 );
 
-interface TripEditorProps {
-  tripId: string | null;
-  onClose: () => void;
+interface PathPoint {
+  lat: number;
+  lon: number;
 }
 
 interface Step {
@@ -54,7 +53,7 @@ interface Step {
   completed: boolean;
   hidden?: boolean;
   color?: string;
-  path?: [number, number][] | null;
+  path?: PathPoint[] | null;
 }
 
 const STELLAR_COLORS = [
@@ -93,11 +92,10 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
 
   const handleAddStep = async (data: { from: Location; to: Location; mode: TransportMode }) => {
     setIsRouteLoading(true);
-    let routePath: [number, number][] | null = null;
+    let routePath: PathPoint[] | null = null;
 
     if (data.mode !== 'plane') {
       try {
-        // Correction de l'URL pour garantir la récupération du tracé géométrique complet
         const profile = data.mode === 'walking' ? 'foot' : 'driving';
         const url = `https://router.project-osrm.org/route/v1/${profile}/${data.from.lon},${data.from.lat};${data.to.lon},${data.to.lat}?overview=full&geometries=geojson`;
         
@@ -105,12 +103,14 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
         if (res.ok) {
           const result = await res.json();
           if (result.routes?.[0]?.geometry?.coordinates) {
-            // OSRM renvoie [lon, lat], Leaflet a besoin de [lat, lon]
-            routePath = result.routes[0].geometry.coordinates.map((c: any) => [c[1], c[0]]);
+            // Conversion en tableau d'objets pour éviter l'erreur de tableau imbriqué dans Firestore
+            routePath = result.routes[0].geometry.coordinates.map((c: any) => ({
+              lat: c[1],
+              lon: c[0]
+            }));
           }
         }
       } catch (e) {
-        // En cas d'échec, le système se rabattra sur une ligne directe dans JourneyMap
         console.error("Erreur de routage OSRM:", e);
       }
     }

@@ -59,12 +59,13 @@
               "path": {
                 "type": "array",
                 "items": {
-                  "type": "array",
-                  "items": { "type": "number" },
-                  "minItems": 2,
-                  "maxItems": 2
+                  "type": "object",
+                  "properties": {
+                    "lat": { "type": "number" },
+                    "lon": { "type": "number" }
+                  }
                 },
-                "description": "Liste de coordonnées [lat, lon] pour le tracé précis de l'étape."
+                "description": "Liste de coordonnées pour le tracé précis de l'étape."
               }
             }
           }

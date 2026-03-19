@@ -20,6 +20,11 @@ const JourneyMap = dynamic(
   }
 );
 
+interface PathPoint {
+  lat: number;
+  lon: number;
+}
+
 interface JourneyResultProps {
   from: Location;
   to: Location;
@@ -55,7 +60,7 @@ const FERRY_LINES = [
 
 export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyResultProps) => {
   const [stats, setStats] = useState({ distance: '...', duration: '...', isMaritime: false });
-  const [routePath, setRoutePath] = useState<[number, number][] | null>(null);
+  const [routePath, setRoutePath] = useState<PathPoint[] | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   const getDist = (l1: {lat: number, lon: number}, l2: {lat: number, lon: number}) => {
@@ -97,7 +102,7 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
             duration: formatDuration(hours),
             isMaritime: false
           });
-          setRoutePath(dataDirect.routes[0].geometry.coordinates.map((c: any) => [c[1], c[0]]));
+          setRoutePath(dataDirect.routes[0].geometry.coordinates.map((c: any) => ({ lat: c[1], lon: c[0] })));
         } 
         else {
           // 2. Stratégie Multi-Modale : Trouver la meilleure liaison Ferry
@@ -134,8 +139,8 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
             const d2 = await r2.json();
 
             if (d1.routes?.[0] && d2.routes?.[0]) {
-              const path1 = d1.routes[0].geometry.coordinates.map((c: any) => [c[1], c[0]]);
-              const path2 = d2.routes[0].geometry.coordinates.map((c: any) => [c[1], c[0]]);
+              const path1 = d1.routes[0].geometry.coordinates.map((c: any) => ({ lat: c[1], lon: c[0] }));
+              const path2 = d2.routes[0].geometry.coordinates.map((c: any) => ({ lat: c[1], lon: c[0] }));
               const seaDist = getDist(bestOption.start, bestOption.end);
               const totalDist = Math.round((d1.routes[0].distance + d2.routes[0].distance) / 1000 + seaDist);
               
@@ -144,7 +149,7 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
                 duration: formatDuration(minTotalTime),
                 isMaritime: true
               });
-              setRoutePath([...path1, [bestOption.start.lat, bestOption.start.lon], [bestOption.end.lat, bestOption.end.lon], ...path2] as [number, number][]);
+              setRoutePath([...path1, { lat: bestOption.start.lat, lon: bestOption.start.lon }, { lat: bestOption.end.lat, lon: bestOption.end.lon }, ...path2]);
             }
           }
         }
@@ -158,7 +163,7 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
           duration: formatDuration(hours),
           isMaritime: false
         });
-        setRoutePath([[from.lat, from.lon], [to.lat, to.lon]]);
+        setRoutePath([{ lat: from.lat, lon: from.lon }, { lat: to.lat, lon: to.lon }]);
       } finally {
         setIsLoading(false);
       }

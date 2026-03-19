@@ -6,11 +6,16 @@ import { MapContainer, TileLayer, Marker, Polyline, useMap } from 'react-leaflet
 import { Location, TransportMode } from './TravelForm';
 import L from 'leaflet';
 
+interface PathPoint {
+  lat: number;
+  lon: number;
+}
+
 interface MapStep {
   from: Location;
   to: Location;
   mode: TransportMode;
-  path?: [number, number][] | null;
+  path?: PathPoint[] | null;
   completed?: boolean;
   hidden?: boolean;
   color?: string;
@@ -21,7 +26,7 @@ interface JourneyMapProps {
   from?: Location;
   to?: Location;
   mode?: TransportMode;
-  customPath?: [number, number][] | null;
+  customPath?: PathPoint[] | null;
 }
 
 function ChangeView({ bounds }: { bounds: L.LatLngBoundsExpression }) {
@@ -54,7 +59,7 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
   const segments = useMemo(() => {
     return visibleSteps.map(step => {
       if (step.path && step.path.length > 0) {
-        return step.path;
+        return step.path.map(p => [p.lat, p.lon] as [number, number]);
       }
 
       const points: [number, number][] = [[step.from.lat, step.from.lon]];
