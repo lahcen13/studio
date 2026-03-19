@@ -69,7 +69,6 @@ const STELLAR_COLORS = [
   '#f43f5e'  // Rose
 ];
 
-// Hubs et Liaisons pour le calcul de durée intermodal
 const PORTS = [
   { name: "Marseille", lat: 43.2965, lon: 5.3698 },
   { name: "Nice", lat: 43.6961, lon: 7.2717 },
@@ -113,13 +112,6 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
 
   const { data: tripData, isLoading: isTripLoading } = useDoc(tripRef);
 
-  useEffect(() => {
-    if (tripData) {
-      setTitle(tripData.title || '');
-      setSteps(tripData.steps || []);
-    }
-  }, [tripData]);
-
   const getDist = (l1: {lat: number, lon: number}, l2: {lat: number, lon: number}) => {
     const R = 6371;
     const dLat = (l2.lat - l1.lat) * Math.PI / 180;
@@ -127,6 +119,25 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
     const a = Math.sin(dLat/2) * Math.sin(dLat/2) + Math.cos(l1.lat * Math.PI / 180) * Math.cos(l2.lat * Math.PI / 180) * Math.sin(dLon/2) * Math.sin(dLon/2);
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
   };
+
+  const calculateSimpleDuration = (from: Location, to: Location, mode: TransportMode): number => {
+    const directDist = getDist(from, to);
+    if (mode === 'plane') return directDist / 850;
+    const speed = mode === 'walking' ? 5 : 90;
+    return (directDist * 1.2) / speed;
+  };
+
+  useEffect(() => {
+    if (tripData) {
+      setTitle(tripData.title || '');
+      // Migration pour les anciennes données sans durée
+      const loadedSteps = (tripData.steps || []).map((s: any) => ({
+        ...s,
+        durationHours: typeof s.durationHours === 'number' ? s.durationHours : calculateSimpleDuration(s.from, s.to, s.mode)
+      }));
+      setSteps(loadedSteps);
+    }
+  }, [tripData]);
 
   const calculateDuration = async (from: Location, to: Location, mode: TransportMode): Promise<{ duration: number, path: PathPoint[] | null }> => {
     const directDist = getDist(from, to);
@@ -136,7 +147,7 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
     }
 
     const speed = mode === 'walking' ? 5 : 90;
-    const profile = mode === 'walking' ? 'foot' : 'driving';
+    const profile = mode === 'walking' ? 'walking' : 'driving';
     
     try {
       const url = `https://router.project-osrm.org/route/v1/${profile}/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`;
@@ -147,7 +158,6 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
         const path = data.routes[0].geometry.coordinates.map((c: any) => ({ lat: c[1], lon: c[0] }));
         return { duration: (data.routes[0].distance / 1000) / speed, path };
       } else {
-        // Logique intermodale maritime
         let bestOption = null;
         let minTotalTime = Infinity;
 
@@ -189,10 +199,11 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
   };
 
   const formatDuration = (h: number) => {
+    if (!h || isNaN(h)) return "0h 00m";
     const days = Math.floor(h / 24);
     const hours = Math.floor(h % 24);
     const mins = Math.round((h % 1) * 60);
-    return `${days > 0 ? days + 'j ' : ''}${hours}h ${mins}m`;
+    return `${days > 0 ? days + 'j ' : ''}${hours}h ${mins.toString().padStart(2, '0')}m`;
   };
 
   const handleAddStep = async (data: { from: Location; to: Location; mode: TransportMode }) => {
@@ -209,7 +220,7 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
       completed: false,
       hidden: false,
       color: STELLAR_COLORS[colorIndex],
-      durationHours: duration,
+      durationHours: Number(duration) || 0,
       path
     };
 
@@ -254,8 +265,8 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
     }, 500);
   };
 
-  const totalDuration = useMemo(() => steps.reduce((acc, s) => acc + s.durationHours, 0), [steps]);
-  const remainingDuration = useMemo(() => steps.reduce((acc, s) => acc + (s.completed ? 0 : s.durationHours), 0), [steps]);
+  const totalDuration = useMemo(() => steps.reduce((acc, s) => acc + (Number(s.durationHours) || 0), 0), [steps]);
+  const remainingDuration = useMemo(() => steps.reduce((acc, s) => acc + (s.completed ? 0 : (Number(s.durationHours) || 0)), 0), [steps]);
 
   if (isTripLoading) {
     return (
