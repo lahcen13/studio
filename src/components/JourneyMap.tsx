@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useEffect, useState, useMemo } from 'react';
@@ -92,6 +91,20 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
     return L.latLngBounds(coords);
   }, [visibleSteps]);
 
+  // Function to get memoized icon based on completion status
+  const getMarkerIcon = (completed?: boolean) => {
+    return L.icon({
+      iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.3.1/images/marker-icon.png',
+      iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.3.1/images/marker-icon-2x.png',
+      shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.3.1/images/marker-shadow.png',
+      iconSize: [25, 41],
+      iconAnchor: [12, 41],
+      popupAnchor: [1, -34],
+      shadowSize: [41, 41],
+      className: completed ? 'marker-done' : ''
+    });
+  };
+
   const tileUrl = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
 
   if (!isMounted || allSteps.length === 0) return (
@@ -119,8 +132,14 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
 
         {visibleSteps.map((step, idx) => (
           <React.Fragment key={`step-${idx}`}>
-            <Marker position={[step.from.lat, step.from.lon]} />
-            <Marker position={[step.to.lat, step.to.lon]} />
+            <Marker 
+              position={[step.from.lat, step.from.lon]} 
+              icon={getMarkerIcon(step.completed)}
+            />
+            <Marker 
+              position={[step.to.lat, step.to.lon]} 
+              icon={getMarkerIcon(step.completed)}
+            />
             
             <Polyline
               positions={segments[idx]}

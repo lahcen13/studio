@@ -83,6 +83,11 @@
   border: 1px solid rgba(255,255,255,0.1) !important;
 }
 
+/* Custom Marker Styling */
+.marker-done {
+  filter: grayscale(100%) brightness(0.7) opacity(0.6) !important;
+}
+
 /* Route Animation */
 @keyframes dash-move {
   from {
