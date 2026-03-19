@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { useFirestore, useUser, useDoc, setDocumentNonBlocking } from '@/firebase';
+import { useFirestore, useUser, useDoc, setDocumentNonBlocking, useMemoFirebase } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { TravelForm, Location, TransportMode } from './TravelForm';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { 
   Plus, 
-  GripVertical, 
   Trash2, 
   CheckCircle2, 
   Circle, 
@@ -53,12 +52,17 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
   const [showForm, setShowForm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
-  const tripRef = tripId && db ? doc(db, 'trips', tripId) : null;
+  // Correction : Mémoïser la référence du document pour éviter les boucles de rendu
+  const tripRef = useMemoFirebase(() => {
+    if (!db || !tripId) return null;
+    return doc(db, 'trips', tripId);
+  }, [db, tripId]);
+
   const { data: tripData, isLoading: isTripLoading } = useDoc(tripRef);
 
   useEffect(() => {
     if (tripData) {
-      setTitle(tripData.title);
+      setTitle(tripData.title || '');
       setSteps(tripData.steps || []);
     }
   }, [tripData]);
@@ -113,7 +117,11 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
   };
 
   if (isTripLoading) {
-    return <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin" /></div>;
+    return (
+      <div className="flex justify-center py-20">
+        <Loader2 className="h-8 w-8 text-primary animate-spin" />
+      </div>
+    );
   }
 
   return (
