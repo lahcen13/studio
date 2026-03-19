@@ -64,13 +64,20 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
       const points: [number, number][] = [[step.from.lat, step.from.lon]];
       const resolution = 40;
 
+      // Calculer la distance pour adapter la hauteur de l'arc avion
+      const dLat = step.to.lat - step.from.lat;
+      const dLon = step.to.lon - step.from.lon;
+      const dist = Math.sqrt(dLat * dLat + dLon * dLon);
+      // Hauteur de l'arc : environ 30% de la distance, bridée entre 0.05 et 2.5 degrés
+      const peakHeight = Math.min(2.5, Math.max(0.05, dist * 0.3));
+
       for (let i = 1; i < resolution; i++) {
         const ratio = i / resolution;
         const lat = step.from.lat + (step.to.lat - step.from.lat) * ratio;
         const lon = step.from.lon + (step.to.lon - step.from.lon) * ratio;
 
         if (step.mode === 'plane') {
-          const arcHeight = Math.sin(Math.PI * ratio) * 2.5; 
+          const arcHeight = Math.sin(Math.PI * ratio) * peakHeight; 
           points.push([lat + arcHeight, lon]);
         } else {
           points.push([lat, lon]);
@@ -108,18 +115,18 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
   const createNumberedIcon = (number: number, color: string, isCompleted: boolean) => {
     const finalColor = isCompleted ? '#6b7280' : color;
     const svgTemplate = `
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="36" height="36">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="40" height="40">
         <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" fill="${finalColor}" stroke="white" stroke-width="1"/>
-        <circle cx="12" cy="9" r="6" fill="white" />
-        <text x="12" y="11" font-family="Space Grotesk" font-size="8" font-weight="bold" text-anchor="middle" fill="${finalColor}">${number}</text>
+        <circle cx="12" cy="9" r="7" fill="white" />
+        <text x="12" y="11.5" font-family="Space Grotesk" font-size="9" font-weight="bold" text-anchor="middle" fill="${finalColor}">${number}</text>
       </svg>
     `;
     
     return L.divIcon({
       html: svgTemplate,
       className: 'custom-div-icon',
-      iconSize: [36, 36],
-      iconAnchor: [18, 36],
+      iconSize: [40, 40],
+      iconAnchor: [20, 40],
     });
   };
 
@@ -166,18 +173,15 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
 
         {visibleSteps.map((step, idx) => {
           const stepColor = step.completed ? '#6b7280' : (step.color || '#4A26DE');
-          // Trouver l'index réel dans allSteps pour la numérotation
           const stepNumber = allSteps.indexOf(step) + 1;
           
           return (
             <React.Fragment key={`step-${idx}`}>
-              {/* Marqueur de départ numéroté */}
               <Marker 
                 position={[step.from.lat, step.from.lon]} 
                 icon={createNumberedIcon(stepNumber, stepColor, !!step.completed)}
               />
               
-              {/* Marqueur d'arrivée simple */}
               <Marker 
                 position={[step.to.lat, step.to.lon]} 
                 icon={createSimpleIcon(stepColor, !!step.completed)}

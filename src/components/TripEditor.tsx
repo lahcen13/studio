@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useMemo } from 'react';
@@ -323,21 +322,18 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
         return { duration: (data.routes[0].distance / 1000) / speed, path };
       } 
     } catch (e) {
-      console.warn("OSRM direct route failed, checking maritime or direct fallback", e);
+      console.warn("OSRM direct route failed", e);
     }
     
-    // Tentative maritime UNIQUEMENT si la distance est grande ou si le trajet direct échoue
     let bestOption = null;
     let minTotalTime = Infinity;
 
-    // Seuil arbitraire : ne pas proposer de ferry si le trajet direct estimé est court (< 5h)
     if (directTimeEstimate > 5) {
       for (const line of FERRY_LINES) {
         const p1 = PORTS.find(p => p.name === line.from)!;
         const p2 = PORTS.find(p => p.name === line.to)!;
         for (const pair of [{start: p1, end: p2, dur: line.duration}, {start: p2, end: p1, dur: line.duration}]) {
           const time = (getDist(from, pair.start) / speed) + pair.dur + (getDist(pair.end, to) / speed);
-          // On ne retient le maritime que s'il est significativement meilleur que l'estimation directe
           if (time < minTotalTime && time < directTimeEstimate * 0.8) {
             minTotalTime = time;
             bestOption = pair;
