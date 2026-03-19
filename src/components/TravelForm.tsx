@@ -33,6 +33,23 @@ export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
   const [isSearchingTo, setIsSearchingTo] = useState(false);
   const [error, setError] = useState('');
 
+  // Determine which icons to show based on mode
+  const getFieldIcons = () => {
+    switch (mode) {
+      case 'car':
+        return { from: MapPin, to: Car };
+      case 'walking':
+        return { from: MapPin, to: Footprints };
+      case 'plane':
+      default:
+        return { from: PlaneTakeoff, to: PlaneLanding };
+    }
+  };
+
+  const Icons = getFieldIcons();
+  const FromIcon = Icons.from;
+  const ToIcon = Icons.to;
+
   const fetchSuggestions = useCallback(async (query: string, setSuggestions: (s: Location[]) => void, setLoading: (l: boolean) => void) => {
     if (query.length < 2) {
       setSuggestions([]);
@@ -122,25 +139,25 @@ export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
           </div>
         )}
 
-        {/* Transport Mode Selector */}
         <div className="flex justify-center gap-2 md:gap-4 p-1 bg-white/5 rounded-xl md:rounded-2xl border border-white/10">
           {[
-            { id: 'plane', icon: Plane },
-            { id: 'car', icon: Car },
-            { id: 'walking', icon: Footprints },
+            { id: 'plane', icon: Plane, label: 'Vol' },
+            { id: 'car', icon: Car, label: 'Route' },
+            { id: 'walking', icon: Footprints, label: 'Pied' },
           ].map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setMode(item.id as TransportMode)}
               className={cn(
-                "flex-1 flex flex-col items-center justify-center py-2 md:py-3 rounded-lg md:rounded-xl transition-all duration-300",
+                "flex-1 flex flex-col items-center justify-center py-2 md:py-3 rounded-lg md:rounded-xl transition-all duration-300 gap-1",
                 mode === item.id 
                   ? "bg-primary/20 text-white shadow-[0_0_15px_rgba(74,38,222,0.3)] border border-primary/30" 
                   : "text-muted-foreground hover:bg-white/5"
               )}
             >
               <item.icon className={cn("h-5 w-5 md:h-6 md:w-6", mode === item.id ? "animate-pulse" : "")} />
+              <span className="text-[8px] font-bold uppercase tracking-widest">{item.label}</span>
             </button>
           ))}
         </div>
@@ -149,10 +166,10 @@ export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
           <div className="space-y-3 md:space-y-4">
             <div className="space-y-1 md:space-y-2 relative z-30">
               <Label htmlFor="from" className="text-[10px] uppercase tracking-widest text-muted-foreground ml-1">
-                Départ
+                Point de Départ
               </Label>
               <div className="relative">
-                <PlaneTakeoff className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 md:h-5 md:w-5 text-primary/70" />
+                <FromIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 md:h-5 md:w-5 text-primary/70" />
                 <Input
                   id="from"
                   placeholder="Ex: Marseille, France"
@@ -204,13 +221,13 @@ export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
 
             <div className="space-y-1 md:space-y-2 relative z-10">
               <Label htmlFor="to" className="text-[10px] uppercase tracking-widest text-muted-foreground ml-1">
-                Destination
+                Destination Finale
               </Label>
               <div className="relative">
-                <PlaneLanding className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 md:h-5 md:w-5 text-accent/70" />
+                <ToIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 md:h-5 md:w-5 text-accent/70" />
                 <Input
                   id="to"
-                  placeholder="Ex: Agadir, Maroc"
+                  placeholder="Ex: Lyon, France"
                   value={toQuery}
                   onChange={(e) => {
                     setToQuery(e.target.value);
@@ -257,7 +274,7 @@ export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
             disabled={!selectedFrom || !selectedTo}
             className="w-full h-12 md:h-14 rounded-xl md:rounded-2xl font-headline text-base md:text-lg font-bold btn-brilliant flex items-center justify-center gap-2 disabled:opacity-50"
           >
-            Tracer l'Itinéraire
+            Calculer le Tracé
             <Sparkles className="h-5 w-5" />
           </Button>
         </form>

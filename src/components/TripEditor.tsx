@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useMemo } from 'react';
@@ -284,7 +285,7 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
   const sanitizePath = (path: any): PathPoint[] | null => {
     if (!path || !Array.isArray(path)) return null;
     return path.map(p => {
-      if (Array.isArray(p)) return { lat: p[0], lon: p[1] };
+      if (Array.isArray(p)) return { lat: Number(p[1]), lon: Number(p[0]) };
       return { lat: Number(p.lat), lon: Number(p.lon) };
     });
   };
