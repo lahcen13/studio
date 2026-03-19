@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useEffect, useState, useMemo } from 'react';
@@ -106,18 +105,37 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
     return L.latLngBounds(coords);
   }, [visibleSteps]);
 
-  const createColoredIcon = (color: string) => {
+  const createNumberedIcon = (number: number, color: string, isCompleted: boolean) => {
+    const finalColor = isCompleted ? '#6b7280' : color;
     const svgTemplate = `
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${color}" width="32" height="32" stroke="white" stroke-width="1.5">
-        <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="36" height="36">
+        <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" fill="${finalColor}" stroke="white" stroke-width="1"/>
+        <circle cx="12" cy="9" r="6" fill="white" />
+        <text x="12" y="11" font-family="Space Grotesk" font-size="8" font-weight="bold" text-anchor="middle" fill="${finalColor}">${number}</text>
       </svg>
     `;
     
     return L.divIcon({
       html: svgTemplate,
       className: 'custom-div-icon',
-      iconSize: [32, 32],
-      iconAnchor: [16, 32],
+      iconSize: [36, 36],
+      iconAnchor: [18, 36],
+    });
+  };
+
+  const createSimpleIcon = (color: string, isCompleted: boolean) => {
+    const finalColor = isCompleted ? '#6b7280' : color;
+    const svgTemplate = `
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${finalColor}" width="24" height="24" stroke="white" stroke-width="1.5">
+        <circle cx="12" cy="12" r="8" />
+      </svg>
+    `;
+    
+    return L.divIcon({
+      html: svgTemplate,
+      className: 'custom-div-icon-simple',
+      iconSize: [24, 24],
+      iconAnchor: [12, 12],
     });
   };
 
@@ -148,28 +166,32 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
 
         {visibleSteps.map((step, idx) => {
           const stepColor = step.completed ? '#6b7280' : (step.color || '#4A26DE');
-          const icon = createColoredIcon(stepColor);
+          // Trouver l'index réel dans allSteps pour la numérotation
+          const stepNumber = allSteps.indexOf(step) + 1;
           
           return (
             <React.Fragment key={`step-${idx}`}>
+              {/* Marqueur de départ numéroté */}
               <Marker 
                 position={[step.from.lat, step.from.lon]} 
-                icon={icon}
+                icon={createNumberedIcon(stepNumber, stepColor, !!step.completed)}
               />
+              
+              {/* Marqueur d'arrivée simple */}
               <Marker 
                 position={[step.to.lat, step.to.lon]} 
-                icon={icon}
+                icon={createSimpleIcon(stepColor, !!step.completed)}
               />
               
               <Polyline
                 positions={segments[idx]}
                 pathOptions={{
                   color: stepColor,
-                  weight: step.mode === 'walking' ? 3 : 4,
-                  dashArray: step.mode === 'plane' ? '12, 12' : 'none',
+                  weight: step.mode === 'walking' ? 3 : 5,
+                  dashArray: !step.completed ? '8, 8' : 'none',
                   lineCap: 'round',
-                  opacity: step.completed ? 0.5 : 0.9,
-                  className: (step.mode === 'plane' && !step.completed) ? 'route-flow-animation' : ''
+                  opacity: step.completed ? 0.4 : 0.8,
+                  className: !step.completed ? 'route-flow-animation' : ''
                 }}
               />
             </React.Fragment>

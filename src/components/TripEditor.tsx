@@ -113,6 +113,7 @@ const FERRY_LINES = [
 
 interface SortableStepProps {
   step: Step;
+  index: number;
   toggleStep: (id: string) => void;
   toggleVisibility: (id: string) => void;
   removeStep: (id: string) => void;
@@ -122,6 +123,7 @@ interface SortableStepProps {
 
 function SortableStep({ 
   step, 
+  index,
   toggleStep, 
   toggleVisibility, 
   removeStep, 
@@ -156,7 +158,7 @@ function SortableStep({
       <div 
         {...attributes} 
         {...listeners} 
-        className="cursor-grab active:cursor-grabbing p-1 hover:bg-white/10 rounded-lg text-muted-foreground transition-colors"
+        className="cursor-grab active:cursor-grabbing p-1 hover:bg-white/10 rounded-lg text-muted-foreground transition-colors shrink-0"
       >
         <GripVertical className="h-4 w-4" />
       </div>
@@ -171,19 +173,24 @@ function SortableStep({
 
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-1.5 mb-0.5">
-          <div className="flex items-center gap-1.5">
-            {step.mode === 'plane' ? <Plane className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} /> : 
-             step.mode === 'car' ? <Car className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} /> : 
-             <Footprints className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} />}
-            <span className={cn(
-              "text-[8px] md:text-[9px] font-bold uppercase tracking-widest",
-              step.completed ? "text-muted-foreground" : ""
-            )} style={{ color: step.completed ? undefined : step.color }}>
-              {step.completed ? 'Mission Accomplie' : 
-               step.mode === 'plane' ? 'Saut Aérien' : 
-               step.mode === 'car' ? 'Transit Routier' : 
-               'Exploration Pédestre'}
-            </span>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center justify-center h-5 w-5 rounded-full bg-white/10 text-[9px] font-bold" style={{ color: step.completed ? undefined : step.color, borderColor: step.completed ? undefined : step.color + '40', borderStyle: 'solid', borderWidth: '1px' }}>
+              {index + 1}
+            </div>
+            <div className="flex items-center gap-1.5">
+              {step.mode === 'plane' ? <Plane className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} /> : 
+               step.mode === 'car' ? <Car className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} /> : 
+               <Footprints className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} />}
+              <span className={cn(
+                "text-[8px] md:text-[9px] font-bold uppercase tracking-widest",
+                step.completed ? "text-muted-foreground" : ""
+              )} style={{ color: step.completed ? undefined : step.color }}>
+                {step.completed ? 'Mission Accomplie' : 
+                 step.mode === 'plane' ? 'Saut Aérien' : 
+                 step.mode === 'car' ? 'Transit Routier' : 
+                 'Exploration Pédestre'}
+              </span>
+            </div>
           </div>
           <span className="text-[9px] font-bold text-muted-foreground flex items-center gap-1">
             <Clock className="h-2.5 w-2.5" />
@@ -418,7 +425,6 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
     setIsSaving(true);
     const id = tripId || Math.random().toString(36).substr(2, 9);
     
-    // Assurer que tout le contenu est sérialisable pour Firestore
     const serializedSteps = steps.map(s => ({
       ...s,
       path: sanitizePath(s.path)
@@ -503,10 +509,11 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
                     strategy={verticalListSortingStrategy}
                   >
                     <div className="space-y-2 md:space-y-3">
-                      {steps.map((step) => (
+                      {steps.map((step, idx) => (
                         <SortableStep 
                           key={step.id}
                           step={step}
+                          index={idx}
                           toggleStep={toggleStep}
                           toggleVisibility={toggleVisibility}
                           removeStep={removeStep}
