@@ -245,7 +245,7 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
-        distance: 8, // Sensibilité au glissement pour éviter les clics accidentels
+        distance: 8,
       },
     }),
     useSensor(KeyboardSensor, {
@@ -275,11 +275,20 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
     return (directDist * 1.2) / speed;
   };
 
+  const sanitizePath = (path: any): PathPoint[] | null => {
+    if (!path || !Array.isArray(path)) return null;
+    return path.map(p => {
+      if (Array.isArray(p)) return { lat: p[0], lon: p[1] };
+      return { lat: Number(p.lat), lon: Number(p.lon) };
+    });
+  };
+
   useEffect(() => {
     if (tripData) {
       setTitle(tripData.title || '');
       const loadedSteps = (tripData.steps || []).map((s: any) => ({
         ...s,
+        path: sanitizePath(s.path),
         durationHours: typeof s.durationHours === 'number' ? s.durationHours : calculateSimpleDuration(s.from, s.to, s.mode)
       }));
       setSteps(loadedSteps);
@@ -346,7 +355,7 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
   };
 
   const formatDuration = (h: number) => {
-    if (!h || isNaN(h)) return "0h 00m";
+    if (h === undefined || h === null || isNaN(h)) return "0h 00m";
     const days = Math.floor(h / 24);
     const hours = Math.floor(h % 24);
     const mins = Math.round((h % 1) * 60);
@@ -368,7 +377,7 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
       hidden: false,
       color: STELLAR_COLORS[colorIndex],
       durationHours: Number(duration) || 0,
-      path
+      path: sanitizePath(path)
     };
 
     setSteps([...steps, newStep]);
@@ -408,11 +417,18 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
     if (!db || !user) return;
     setIsSaving(true);
     const id = tripId || Math.random().toString(36).substr(2, 9);
+    
+    // Assurer que tout le contenu est sérialisable pour Firestore
+    const serializedSteps = steps.map(s => ({
+      ...s,
+      path: sanitizePath(s.path)
+    }));
+
     const data = {
       id,
       title: title || "Mon Voyage Stellaire",
       ownerId: user.uid,
-      steps,
+      steps: serializedSteps,
       createdAt: tripData?.createdAt || new Date().toISOString(),
     };
 

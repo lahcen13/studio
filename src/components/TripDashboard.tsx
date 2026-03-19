@@ -1,3 +1,4 @@
+
 "use client";
 
 import React from 'react';
@@ -8,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Calendar, Trash2, ChevronRight, Plane, Car, Footprints, Loader2, Clock } from 'lucide-react';
 import { useMemoFirebase } from '@/firebase/provider';
 import { format } from 'date-fns';
-import { fr } from 'date-fns/locale';
+import { fr } from 'date-fns/locale/fr';
 
 interface TripDashboardProps {
   onEditTrip: (id: string) => void;
@@ -31,7 +32,7 @@ export const TripDashboard = ({ onEditTrip }: TripDashboardProps) => {
   const isLoading = isAuthLoading || isDataLoading;
 
   const formatDurationShort = (h: number) => {
-    if (!h || h <= 0) return null;
+    if (h === undefined || h === null || h <= 0) return null;
     const days = Math.floor(h / 24);
     const hours = Math.floor(h % 24);
     const mins = Math.round((h % 1) * 60);

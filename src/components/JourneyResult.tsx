@@ -33,7 +33,6 @@ interface JourneyResultProps {
   onModeChange: (mode: TransportMode) => void;
 }
 
-// Base de données des hubs maritimes stratégiques
 const PORTS = [
   { name: "Marseille", lat: 43.2965, lon: 5.3698 },
   { name: "Nice", lat: 43.6961, lon: 7.2717 },
@@ -48,7 +47,6 @@ const PORTS = [
   { name: "Gênes", lat: 44.4056, lon: 8.9463 },
 ];
 
-// Liaisons maritimes connues (durée en heures)
 const FERRY_LINES = [
   { from: "Marseille", to: "Alger", duration: 20 },
   { from: "Marseille", to: "Tunis", duration: 22 },
@@ -71,6 +69,18 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
   };
 
+  const formatDuration = (totalHours: number) => {
+    if (totalHours === undefined || totalHours === null || isNaN(totalHours)) return "0h 00m";
+    const days = Math.floor(totalHours / 24);
+    const hours = Math.floor(totalHours % 24);
+    const minutes = Math.round((totalHours % 1) * 60);
+    let str = "";
+    if (days > 0) str += `${days}j `;
+    if (hours > 0 || days === 0) str += `${hours}h `;
+    str += `${minutes}min`;
+    return str;
+  };
+
   useEffect(() => {
     const fetchRoute = async () => {
       const directDist = Math.round(getDist(from, to));
@@ -79,7 +89,7 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
         const totalHours = directDist / 850;
         setStats({
           distance: `${directDist.toLocaleString()} km`,
-          duration: `${Math.floor(totalHours)}h ${Math.round((totalHours % 1) * 60)}min`,
+          duration: formatDuration(totalHours),
           isMaritime: false
         });
         setRoutePath(null); 
@@ -88,11 +98,10 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
 
       setIsLoading(true);
       try {
-        // 1. Tenter un trajet terrestre direct via OSRM
-        const resDirect = await fetch(`https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`);
+        const profile = mode === 'walking' ? 'walking' : 'driving';
+        const resDirect = await fetch(`https://router.project-osrm.org/route/v1/${profile}/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`);
         const dataDirect = await resDirect.json();
 
-        // Si OSRM trouve un chemin terrestre direct et qu'il n'est pas "absurde" (détour énorme)
         if (dataDirect.routes?.[0] && dataDirect.routes[0].distance < directDist * 2.5) {
           const totalDist = Math.round(dataDirect.routes[0].distance / 1000);
           const speed = mode === 'walking' ? 5 : 90;
@@ -105,7 +114,6 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
           setRoutePath(dataDirect.routes[0].geometry.coordinates.map((c: any) => ({ lat: c[1], lon: c[0] })));
         } 
         else {
-          // 2. Stratégie Multi-Modale : Trouver la meilleure liaison Ferry
           let bestOption = null;
           let minTotalTime = Infinity;
 
@@ -113,11 +121,7 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
             const p1 = PORTS.find(p => p.name === line.from)!;
             const p2 = PORTS.find(p => p.name === line.to)!;
             
-            // Calculer les deux sens possibles
-            const pair1 = { start: p1, end: p2, dur: line.duration };
-            const pair2 = { start: p2, end: p1, dur: line.duration };
-
-            for (const pair of [pair1, pair2]) {
+            for (const pair of [{ start: p1, end: p2, dur: line.duration }, { start: p2, end: p1, dur: line.duration }]) {
               const d1 = getDist(from, pair.start);
               const d2 = getDist(pair.end, to);
               const speed = mode === 'walking' ? 5 : 90;
@@ -131,11 +135,9 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
           }
 
           if (bestOption) {
-            // Fetch Segment 1
-            const r1 = await fetch(`https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${bestOption.start.lon},${bestOption.start.lat}?overview=full&geometries=geojson`);
+            const r1 = await fetch(`https://router.project-osrm.org/route/v1/${profile}/${from.lon},${from.lat};${bestOption.start.lon},${bestOption.start.lat}?overview=full&geometries=geojson`);
             const d1 = await r1.json();
-            // Fetch Segment 2
-            const r2 = await fetch(`https://router.project-osrm.org/route/v1/driving/${bestOption.end.lon},${bestOption.end.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`);
+            const r2 = await fetch(`https://router.project-osrm.org/route/v1/${profile}/${bestOption.end.lon},${bestOption.end.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`);
             const d2 = await r2.json();
 
             if (d1.routes?.[0] && d2.routes?.[0]) {
@@ -155,7 +157,6 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
         }
       } catch (error) {
         console.error("Routing error", error);
-        // Fallback simple
         const speed = mode === 'walking' ? 5 : 90;
         const hours = (directDist * 1.2) / speed;
         setStats({
@@ -171,17 +172,6 @@ export const JourneyResult = ({ from, to, mode, onEdit, onModeChange }: JourneyR
 
     fetchRoute();
   }, [from, to, mode]);
-
-  const formatDuration = (totalHours: number) => {
-    const days = Math.floor(totalHours / 24);
-    const hours = Math.floor(totalHours % 24);
-    const minutes = Math.round((totalHours % 1) * 60);
-    let str = "";
-    if (days > 0) str += `${days}j `;
-    if (hours > 0 || days === 0) str += `${hours}h `;
-    str += `${minutes}min`;
-    return str;
-  };
 
   return (
     <div className="w-full max-w-3xl animate-fade-in-up">

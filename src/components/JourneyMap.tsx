@@ -85,28 +85,27 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
   const bounds = useMemo(() => {
     if (visibleSteps.length === 0) return null;
     
-    // On filtre les étapes qui ne sont pas encore terminées (pas grises)
+    // Focus sur les étapes non terminées en priorité
     const activeSteps = visibleSteps.filter(s => !s.completed);
-    
-    // Si il y a des étapes actives, on zoom sur elles. Sinon on zoom sur tout le voyage.
     const stepsToZoom = activeSteps.length > 0 ? activeSteps : visibleSteps;
     
     const coords: [number, number][] = [];
-    stepsToZoom.forEach((step, idx) => {
-      // On ajoute les points de départ et d'arrivée
+    stepsToZoom.forEach((step) => {
       coords.push([step.from.lat, step.from.lon]);
       coords.push([step.to.lat, step.to.lon]);
-      
-      // On ajoute aussi les points du tracé réel pour un zoom plus précis
-      if (step.path && step.path.length > 0) {
-        step.path.forEach(p => coords.push([p.lat, p.lon]));
+      if (step.path && Array.isArray(step.path)) {
+        step.path.forEach(p => {
+          if (p && typeof p.lat === 'number' && typeof p.lon === 'number') {
+            coords.push([p.lat, p.lon]);
+          }
+        });
       }
     });
 
+    if (coords.length === 0) return null;
     return L.latLngBounds(coords);
   }, [visibleSteps]);
 
-  // Fonction pour générer une icône SVG colorée
   const createColoredIcon = (color: string) => {
     const svgTemplate = `
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${color}" width="32" height="32" stroke="white" stroke-width="1.5">
