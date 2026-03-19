@@ -47,6 +47,10 @@
               },
               "completed": {
                 "type": "boolean"
+              },
+              "hidden": {
+                "type": "boolean",
+                "description": "Si l'étape doit être masquée sur la carte."
               }
             }
           }

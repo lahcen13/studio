@@ -11,18 +11,18 @@ interface MapStep {
   to: Location;
   mode: TransportMode;
   path?: [number, number][] | null;
+  completed?: boolean;
+  hidden?: boolean;
 }
 
 interface JourneyMapProps {
   steps?: MapStep[];
-  // Support pour l'ancien format (compatibilité JourneyResult)
   from?: Location;
   to?: Location;
   mode?: TransportMode;
   customPath?: [number, number][] | null;
 }
 
-// Composant interne pour ajuster la vue de la carte à tous les tracés
 function ChangeView({ bounds }: { bounds: L.LatLngBoundsExpression }) {
   const map = useMap();
   useEffect(() => {
@@ -46,18 +46,19 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
     setIsMounted(true);
   }, []);
 
-  // Normalisation des données pour gérer les deux formats de props
   const allSteps = useMemo(() => {
     if (steps && steps.length > 0) return steps;
     if (from && to && mode) {
-      return [{ from, to, mode, path: customPath }];
+      return [{ from, to, mode, path: customPath, completed: false, hidden: false }];
     }
     return [];
   }, [steps, from, to, mode, customPath]);
 
-  // Calcul des positions pour chaque segment
+  // Filtrer les étapes masquées
+  const visibleSteps = useMemo(() => allSteps.filter(s => !s.hidden), [allSteps]);
+
   const segments = useMemo(() => {
-    return allSteps.map(step => {
+    return visibleSteps.map(step => {
       if (step.path && step.path.length > 0) {
         return step.path;
       }
@@ -71,28 +72,25 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
         const lon = step.from.lon + (step.to.lon - step.from.lon) * ratio;
 
         if (step.mode === 'plane') {
-          // Arc de vol
           const arcHeight = Math.sin(Math.PI * ratio) * 2.5; 
           points.push([lat + arcHeight, lon]);
         } else {
-          // Ligne directe (fallback si pas d'OSRM)
           points.push([lat, lon]);
         }
       }
       points.push([step.to.lat, step.to.lon]);
       return points;
     });
-  }, [allSteps]);
+  }, [visibleSteps]);
 
-  // Calcul des limites de la carte pour tout afficher
   const bounds = useMemo(() => {
-    if (allSteps.length === 0) return null;
-    const coords = allSteps.flatMap(s => [
+    if (visibleSteps.length === 0) return null;
+    const coords = visibleSteps.flatMap(s => [
       [s.from.lat, s.from.lon] as [number, number],
       [s.to.lat, s.to.lon] as [number, number]
     ]);
     return L.latLngBounds(coords);
-  }, [allSteps]);
+  }, [visibleSteps]);
 
   const tileUrl = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
 
@@ -119,22 +117,23 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
         
         {bounds && <ChangeView bounds={bounds} />}
 
-        {allSteps.map((step, idx) => (
+        {visibleSteps.map((step, idx) => (
           <React.Fragment key={`step-${idx}`}>
             <Marker position={[step.from.lat, step.from.lon]} />
-            {idx === allSteps.length - 1 && <Marker position={[step.to.lat, step.to.lon]} />}
+            <Marker position={[step.to.lat, step.to.lon]} />
             
             <Polyline
               positions={segments[idx]}
               pathOptions={{
-                color: step.mode === 'plane' ? 'hsl(var(--primary))' : 
+                color: step.completed ? '#6b7280' : // Gris si terminé
+                       step.mode === 'plane' ? 'hsl(var(--primary))' : 
                        step.mode === 'car' ? 'hsl(var(--accent))' : 
-                       '#10b981', // Vert pour la marche
+                       '#10b981',
                 weight: step.mode === 'walking' ? 3 : 4,
                 dashArray: step.mode === 'plane' ? '12, 12' : 'none',
                 lineCap: 'round',
-                opacity: 0.9,
-                className: step.mode === 'plane' ? 'route-flow-animation' : ''
+                opacity: step.completed ? 0.5 : 0.9,
+                className: (step.mode === 'plane' && !step.completed) ? 'route-flow-animation' : ''
               }}
             />
           </React.Fragment>
@@ -145,7 +144,7 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
         <div className="bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/10 flex items-center gap-2">
           <div className="h-2 w-2 rounded-full bg-primary animate-pulse" />
           <span className="text-[9px] font-bold uppercase tracking-widest text-white/90">
-            {allSteps.length} Étape{allSteps.length > 1 ? 's' : ''} Détectée{allSteps.length > 1 ? 's' : ''}
+            {visibleSteps.length} / {allSteps.length} État de la mission
           </span>
         </div>
       </div>

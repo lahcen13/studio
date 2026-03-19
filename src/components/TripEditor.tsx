@@ -13,15 +13,15 @@ import {
   Trash2, 
   CheckCircle2, 
   Circle, 
-  ArrowUp, 
-  ArrowDown, 
   Plane, 
   Car, 
   Footprints,
   Save,
   X,
   Loader2,
-  Map as MapIcon
+  Map as MapIcon,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import dynamic from 'next/dynamic';
@@ -50,6 +50,7 @@ interface Step {
   to: Location;
   mode: TransportMode;
   completed: boolean;
+  hidden?: boolean;
 }
 
 export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
@@ -82,6 +83,7 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
       to: data.to,
       mode: data.mode,
       completed: false,
+      hidden: false
     };
     setSteps([...steps, newStep]);
     setShowForm(false);
@@ -95,12 +97,8 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
     setSteps(steps.map(s => s.id === id ? { ...s, completed: !s.completed } : s));
   };
 
-  const moveStep = (index: number, direction: 'up' | 'down') => {
-    const newSteps = [...steps];
-    const targetIndex = direction === 'up' ? index - 1 : index + 1;
-    if (targetIndex < 0 || targetIndex >= newSteps.length) return;
-    [newSteps[index], newSteps[targetIndex]] = [newSteps[targetIndex], newSteps[index]];
-    setSteps(newSteps);
+  const toggleVisibility = (id: string) => {
+    setSteps(steps.map(s => s.id === id ? { ...s, hidden: !s.hidden } : s));
   };
 
   const saveTrip = () => {
@@ -160,12 +158,12 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
                   <p className="text-xs md:text-sm text-muted-foreground">Aucune étape. Commencez par en ajouter une pour visualiser votre trajet.</p>
                 </div>
               ) : (
-                steps.map((step, idx) => (
+                steps.map((step) => (
                   <div 
                     key={step.id} 
                     className={cn(
                       "glass-card p-3 md:p-4 rounded-xl md:rounded-2xl flex items-center gap-3 md:gap-4 group border-white/5 transition-all",
-                      step.completed && "opacity-60 grayscale-[0.5]"
+                      step.completed && "opacity-50 grayscale-[0.8] bg-white/2"
                     )}
                   >
                     <button onClick={() => toggleStep(step.id)} className="shrink-0 transition-transform active:scale-90">
@@ -183,23 +181,24 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
                          <Footprints className="h-3 w-3 text-[#10b981]" />}
                         <span className={cn(
                           "text-[8px] md:text-[9px] font-bold uppercase tracking-widest",
+                          step.completed ? "text-muted-foreground" :
                           step.mode === 'plane' ? "text-primary" : step.mode === 'car' ? "text-accent" : "text-[#10b981]"
                         )}>
-                          {step.mode === 'plane' ? 'Saut Aérien' : step.mode === 'car' ? 'Transit Routier' : 'Exploration Pédestre'}
+                          {step.completed ? 'Mission Accomplie' : 
+                           step.mode === 'plane' ? 'Saut Aérien' : 
+                           step.mode === 'car' ? 'Transit Routier' : 
+                           'Exploration Pédestre'}
                         </span>
                       </div>
                       <p className="font-bold truncate text-xs md:text-sm">{step.title}</p>
                     </div>
 
-                    <div className="flex items-center gap-0.5 md:gap-1 opacity-100 lg:opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Button size="icon" variant="ghost" className="h-7 w-7 md:h-8 md:w-8 rounded-lg" onClick={() => moveStep(idx, 'up')} disabled={idx === 0}>
-                        <ArrowUp className="h-3 w-3 md:h-4 md:w-4" />
+                    <div className="flex items-center gap-1 opacity-100 lg:opacity-0 group-hover:opacity-100 transition-opacity">
+                      <Button size="icon" variant="ghost" className="h-8 w-8 rounded-lg" onClick={() => toggleVisibility(step.id)}>
+                        {step.hidden ? <EyeOff className="h-4 w-4 text-muted-foreground" /> : <Eye className="h-4 w-4 text-primary" />}
                       </Button>
-                      <Button size="icon" variant="ghost" className="h-7 w-7 md:h-8 md:w-8 rounded-lg" onClick={() => moveStep(idx, 'down')} disabled={idx === steps.length - 1}>
-                        <ArrowDown className="h-3 w-3 md:h-4 md:w-4" />
-                      </Button>
-                      <Button size="icon" variant="ghost" className="h-7 w-7 md:h-8 md:w-8 rounded-lg text-destructive hover:bg-destructive/10" onClick={() => removeStep(step.id)}>
-                        <Trash2 className="h-3 w-3 md:h-4 md:w-4" />
+                      <Button size="icon" variant="ghost" className="h-8 w-8 rounded-lg text-destructive hover:bg-destructive/10" onClick={() => removeStep(step.id)}>
+                        <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>
                   </div>
