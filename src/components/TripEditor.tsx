@@ -304,12 +304,13 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
 
   const calculateDuration = async (from: Location, to: Location, mode: TransportMode): Promise<{ duration: number, path: PathPoint[] | null }> => {
     const directDist = getDist(from, to);
-    
+    const speed = mode === 'walking' ? 5 : 90;
+    const directTimeEstimate = (directDist * 1.3) / speed;
+
     if (mode === 'plane') {
       return { duration: directDist / 850, path: null };
     }
 
-    const speed = mode === 'walking' ? 5 : 90;
     const profile = mode === 'walking' ? 'walking' : 'driving';
     
     try {
@@ -317,48 +318,57 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
       const res = await fetch(url);
       const data = await res.json();
 
-      if (data.routes?.[0] && data.routes[0].distance < directDist * 2.5) {
+      if (data.routes?.[0] && data.routes[0].distance < directDist * 3000) {
         const path = data.routes[0].geometry.coordinates.map((c: any) => ({ lat: c[1], lon: c[0] }));
         return { duration: (data.routes[0].distance / 1000) / speed, path };
-      } else {
-        let bestOption = null;
-        let minTotalTime = Infinity;
-
-        for (const line of FERRY_LINES) {
-          const p1 = PORTS.find(p => p.name === line.from)!;
-          const p2 = PORTS.find(p => p.name === line.to)!;
-          for (const pair of [{start: p1, end: p2, dur: line.duration}, {start: p2, end: p1, dur: line.duration}]) {
-            const time = (getDist(from, pair.start) / speed) + pair.dur + (getDist(pair.end, to) / speed);
-            if (time < minTotalTime) {
-              minTotalTime = time;
-              bestOption = pair;
-            }
-          }
-        }
-
-        if (bestOption) {
-          const r1 = await fetch(`https://router.project-osrm.org/route/v1/${profile}/${from.lon},${from.lat};${bestOption.start.lon},${bestOption.start.lat}?overview=full&geometries=geojson`);
-          const d1 = await r1.json();
-          const r2 = await fetch(`https://router.project-osrm.org/route/v1/${profile}/${bestOption.end.lon},${bestOption.end.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`);
-          const d2 = await r2.json();
-          
-          let fullPath = null;
-          if (d1.routes?.[0] && d2.routes?.[0]) {
-            fullPath = [
-              ...d1.routes[0].geometry.coordinates.map((c: any) => ({ lat: c[1], lon: c[0] })),
-              { lat: bestOption.start.lat, lon: bestOption.start.lon },
-              { lat: bestOption.end.lat, lon: bestOption.end.lon },
-              ...d2.routes[0].geometry.coordinates.map((c: any) => ({ lat: c[1], lon: c[0] }))
-            ];
-          }
-          return { duration: minTotalTime, path: fullPath };
-        }
-      }
+      } 
     } catch (e) {
-      console.error(e);
+      console.warn("OSRM direct route failed, checking maritime or direct fallback", e);
     }
     
-    return { duration: (directDist * 1.2) / speed, path: [{lat: from.lat, lon: from.lon}, {lat: to.lat, lon: to.lon}] };
+    // Tentative maritime UNIQUEMENT si la distance est grande ou si le trajet direct échoue
+    let bestOption = null;
+    let minTotalTime = Infinity;
+
+    // Seuil arbitraire : ne pas proposer de ferry si le trajet direct estimé est court (< 5h)
+    if (directTimeEstimate > 5) {
+      for (const line of FERRY_LINES) {
+        const p1 = PORTS.find(p => p.name === line.from)!;
+        const p2 = PORTS.find(p => p.name === line.to)!;
+        for (const pair of [{start: p1, end: p2, dur: line.duration}, {start: p2, end: p1, dur: line.duration}]) {
+          const time = (getDist(from, pair.start) / speed) + pair.dur + (getDist(pair.end, to) / speed);
+          // On ne retient le maritime que s'il est significativement meilleur que l'estimation directe
+          if (time < minTotalTime && time < directTimeEstimate * 0.8) {
+            minTotalTime = time;
+            bestOption = pair;
+          }
+        }
+      }
+    }
+
+    if (bestOption) {
+      try {
+        const r1 = await fetch(`https://router.project-osrm.org/route/v1/${profile}/${from.lon},${from.lat};${bestOption.start.lon},${bestOption.start.lat}?overview=full&geometries=geojson`);
+        const d1 = await r1.json();
+        const r2 = await fetch(`https://router.project-osrm.org/route/v1/${profile}/${bestOption.end.lon},${bestOption.end.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`);
+        const d2 = await r2.json();
+        
+        let fullPath = null;
+        if (d1.routes?.[0] && d2.routes?.[0]) {
+          fullPath = [
+            ...d1.routes[0].geometry.coordinates.map((c: any) => ({ lat: c[1], lon: c[0] })),
+            { lat: bestOption.start.lat, lon: bestOption.start.lon },
+            { lat: bestOption.end.lat, lon: bestOption.end.lon },
+            ...d2.routes[0].geometry.coordinates.map((c: any) => ({ lat: c[1], lon: c[0] }))
+          ];
+        }
+        return { duration: minTotalTime, path: fullPath };
+      } catch (e) {
+        console.error("Maritime routing fetch error", e);
+      }
+    }
+    
+    return { duration: directTimeEstimate, path: [{lat: from.lat, lon: from.lon}, {lat: to.lat, lon: to.lon}] };
   };
 
   const formatDuration = (h: number) => {
