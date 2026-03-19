@@ -3,6 +3,7 @@ import type {Metadata} from 'next';
 import './globals.css';
 import 'leaflet/dist/leaflet.css';
 import { FirebaseClientProvider } from '@/firebase';
+import { LanguageProvider } from '@/lib/language-context';
 
 export const metadata: Metadata = {
   title: 'StellarPath | Multi-Step Journey Planner',
@@ -23,7 +24,9 @@ export default function RootLayout({
       </head>
       <body className="font-body min-h-screen bg-background text-foreground">
         <FirebaseClientProvider>
-          {children}
+          <LanguageProvider>
+            {children}
+          </LanguageProvider>
         </FirebaseClientProvider>
       </body>
     </html>

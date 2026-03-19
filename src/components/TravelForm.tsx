@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
+import { useTranslation } from '@/lib/language-context';
 
 export type TransportMode = 'plane' | 'car' | 'walking';
 
@@ -22,6 +23,7 @@ interface TravelFormProps {
 }
 
 export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
+  const { t, language } = useTranslation();
   const [fromQuery, setFromQuery] = useState('');
   const [toQuery, setToQuery] = useState('');
   const [mode, setMode] = useState<TransportMode>('plane');
@@ -58,8 +60,8 @@ export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
     
     setLoading(true);
     try {
-      const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=6&lang=fr`);
-      if (!res.ok) throw new Error('Erreur API');
+      const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=6&lang=${language}`);
+      if (!res.ok) throw new Error('API Error');
       
       const data = await res.json();
       const features = data?.features || [];
@@ -89,7 +91,7 @@ export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [language]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -118,7 +120,7 @@ export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedFrom || !selectedTo) {
-      setError('Veuillez sélectionner des villes dans la liste suggérée.');
+      setError(t('select_city_error'));
       setTimeout(() => setError(''), 3000);
       return;
     }
@@ -131,19 +133,19 @@ export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
         {!compact && (
           <div className="text-center space-y-2">
             <h1 className="font-headline text-3xl md:text-4xl font-bold tracking-tight bg-gradient-to-r from-white to-white/60 bg-clip-text text-transparent">
-              StellarPath
+              {t('app_title')}
             </h1>
             <p className="text-muted-foreground text-xs md:text-sm font-medium">
-              Choisissez votre mode de voyage holographique.
+              Choose your transportation mode.
             </p>
           </div>
         )}
 
         <div className="flex justify-center gap-2 md:gap-4 p-1 bg-white/5 rounded-xl md:rounded-2xl border border-white/10">
           {[
-            { id: 'plane', icon: Plane, label: 'Vol' },
-            { id: 'car', icon: Car, label: 'Route' },
-            { id: 'walking', icon: Footprints, label: 'Pied' },
+            { id: 'plane', icon: Plane, label: t('vol') },
+            { id: 'car', icon: Car, label: t('route') },
+            { id: 'walking', icon: Footprints, label: t('pied') },
           ].map((item) => (
             <button
               key={item.id}
@@ -166,7 +168,7 @@ export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
           <div className="space-y-3 md:space-y-4">
             <div className="space-y-1 md:space-y-2 relative z-30">
               <Label htmlFor="from" className="text-[10px] uppercase tracking-widest text-muted-foreground ml-1">
-                Point de Départ
+                {t('point_departure')}
               </Label>
               <div className="relative">
                 <FromIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 md:h-5 md:w-5 text-primary/70" />
@@ -221,7 +223,7 @@ export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
 
             <div className="space-y-1 md:space-y-2 relative z-10">
               <Label htmlFor="to" className="text-[10px] uppercase tracking-widest text-muted-foreground ml-1">
-                Destination Finale
+                {t('point_arrival')}
               </Label>
               <div className="relative">
                 <ToIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 md:h-5 md:w-5 text-accent/70" />
@@ -274,7 +276,7 @@ export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
             disabled={!selectedFrom || !selectedTo}
             className="w-full h-12 md:h-14 rounded-xl md:rounded-2xl font-headline text-base md:text-lg font-bold btn-brilliant flex items-center justify-center gap-2 disabled:opacity-50"
           >
-            Calculer le Tracé
+            {t('calculate_route')}
             <Sparkles className="h-5 w-5" />
           </Button>
         </form>

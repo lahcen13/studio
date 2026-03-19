@@ -28,6 +28,7 @@ import {
 import { cn } from '@/lib/utils';
 import dynamic from 'next/dynamic';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { useTranslation } from '@/lib/language-context';
 
 // Dnd Kit Imports
 import {
@@ -119,6 +120,7 @@ interface SortableStepProps {
   removeStep: (id: string) => void;
   updateStepColor: (id: string, color: string) => void;
   formatDuration: (h: number) => string;
+  t: any;
 }
 
 function SortableStep({ 
@@ -128,7 +130,8 @@ function SortableStep({
   toggleVisibility, 
   removeStep, 
   updateStepColor, 
-  formatDuration 
+  formatDuration,
+  t
 }: SortableStepProps) {
   const {
     attributes,
@@ -185,10 +188,10 @@ function SortableStep({
                 "text-[8px] md:text-[9px] font-bold uppercase tracking-widest",
                 step.completed ? "text-muted-foreground" : ""
               )} style={{ color: step.completed ? undefined : step.color }}>
-                {step.completed ? 'Mission Accomplie' : 
-                 step.mode === 'plane' ? 'Saut Aérien' : 
-                 step.mode === 'car' ? 'Transit Routier' : 
-                 'Exploration Pédestre'}
+                {step.completed ? t('mission_accomplished') : 
+                 step.mode === 'plane' ? t('aerial_jump') : 
+                 step.mode === 'car' ? t('road_transit') : 
+                 t('pedestrian_exploration')}
               </span>
             </div>
           </div>
@@ -241,6 +244,7 @@ interface TripEditorProps {
 }
 
 export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
+  const { t, language } = useTranslation();
   const db = useFirestore();
   const { user } = useUser();
   const [title, setTitle] = useState('');
@@ -373,7 +377,8 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
     const days = Math.floor(h / 24);
     const hours = Math.floor(h % 24);
     const mins = Math.round((h % 1) * 60);
-    return `${days > 0 ? days + 'j ' : ''}${hours}h ${mins.toString().padStart(2, '0')}m`;
+    const dLabel = language === 'fr' ? 'j' : language === 'es' ? 'd' : 'd';
+    return `${days > 0 ? days + dLabel + ' ' : ''}${hours}h ${mins.toString().padStart(2, '0')}m`;
   };
 
   const handleAddStep = async (data: { from: Location; to: Location; mode: TransportMode }) => {
@@ -439,7 +444,7 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
 
     const data = {
       id,
-      title: title || "Mon Voyage Stellaire",
+      title: title || t('trip_untitled'),
       ownerId: user.uid,
       steps: serializedSteps,
       createdAt: tripData?.createdAt || new Date().toISOString(),
@@ -470,22 +475,22 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
         <div className="glass-card p-5 md:p-8 rounded-[1.5rem] md:rounded-[2.5rem] space-y-4 md:space-y-6">
           <div className="flex flex-col sm:flex-row justify-between gap-4">
             <div className="space-y-1 md:space-y-2 flex-1">
-              <Label className="text-[9px] md:text-[10px] uppercase tracking-[0.2em] md:tracking-[0.3em] text-muted-foreground ml-1">Nom du Voyage</Label>
+              <Label className="text-[9px] md:text-[10px] uppercase tracking-[0.2em] md:tracking-[0.3em] text-muted-foreground ml-1">{t('trip_name_label')}</Label>
               <Input 
                 value={title} 
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Ex: Tour d'Europe 2025"
+                placeholder={t('trip_name_placeholder')}
                 className="h-12 md:h-14 bg-white/5 border-white/10 text-lg md:text-xl font-headline font-bold rounded-xl md:rounded-2xl focus:ring-primary/20"
               />
             </div>
             
             <div className="flex gap-2 sm:pt-6">
               <div className="glass-card px-4 py-2 rounded-2xl flex flex-col justify-center min-w-[100px]">
-                <span className="text-[8px] uppercase tracking-widest text-muted-foreground font-bold">Total</span>
+                <span className="text-[8px] uppercase tracking-widest text-muted-foreground font-bold">{t('total_time')}</span>
                 <span className="text-xs font-bold font-headline text-primary">{formatDuration(totalDuration)}</span>
               </div>
               <div className="glass-card px-4 py-2 rounded-2xl flex flex-col justify-center min-w-[100px]">
-                <span className="text-[8px] uppercase tracking-widest text-muted-foreground font-bold">Restant</span>
+                <span className="text-[8px] uppercase tracking-widest text-muted-foreground font-bold">{t('remaining_time')}</span>
                 <span className="text-xs font-bold font-headline text-accent">{formatDuration(remainingDuration)}</span>
               </div>
             </div>
@@ -493,17 +498,17 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
 
           <div className="space-y-3 md:space-y-4">
             <div className="flex justify-between items-center px-1">
-              <h3 className="font-headline font-bold text-base md:text-lg">Étapes du Périple</h3>
+              <h3 className="font-headline font-bold text-base md:text-lg">{t('steps_title')}</h3>
               <Button size="sm" variant="outline" className="rounded-lg md:rounded-xl h-8 md:h-9 px-3 md:px-4 border-white/10 hover:bg-white/5 text-xs" onClick={() => setShowForm(true)} disabled={isRouteLoading}>
                 {isRouteLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4 mr-1 md:mr-2" />}
-                Ajouter
+                {t('add_step')}
               </Button>
             </div>
 
             <div className="space-y-2 md:space-y-3 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
               {steps.length === 0 ? (
                 <div className="border-2 border-dashed border-white/5 rounded-2xl md:rounded-3xl p-6 md:p-8 text-center bg-white/2">
-                  <p className="text-xs md:text-sm text-muted-foreground">Aucune étape. Commencez par en ajouter une pour visualiser votre trajet.</p>
+                  <p className="text-xs md:text-sm text-muted-foreground">{t('no_steps')}</p>
                 </div>
               ) : (
                 <DndContext 
@@ -526,6 +531,7 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
                           removeStep={removeStep}
                           updateStepColor={updateStepColor}
                           formatDuration={formatDuration}
+                          t={t}
                         />
                       ))}
                     </div>
@@ -538,11 +544,11 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
           <div className="flex flex-col sm:flex-row gap-3 pt-3 md:pt-4 border-t border-white/5">
             <Button variant="outline" className="w-full h-12 md:h-14 rounded-xl md:rounded-2xl border-white/10 order-2 sm:order-1" onClick={onClose}>
               <X className="h-4 w-4 mr-2" />
-              Annuler
+              {t('cancel')}
             </Button>
             <Button className="w-full h-12 md:h-14 rounded-xl md:rounded-2xl btn-brilliant font-bold order-1 sm:order-2" onClick={saveTrip} disabled={isSaving || steps.length === 0 || isRouteLoading}>
               {isSaving ? <Loader2 className="h-5 w-5 animate-spin" /> : <Save className="h-5 w-5 mr-2" />}
-              {tripId ? 'Mettre à jour' : 'Enregistrer le Voyage'}
+              {tripId ? t('update_trip') : t('save_trip')}
             </Button>
           </div>
         </div>
@@ -558,7 +564,7 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
               onClick={() => setShowForm(false)}
             >
               <X className="h-4 w-4 mr-2" />
-              Fermer le formulaire
+              {t('close_form')}
             </Button>
           </div>
         ) : (
@@ -568,7 +574,7 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
               <div className="flex items-center justify-center gap-2 text-white/60">
                 <MapIcon className="h-4 w-4" />
                 <p className="text-[10px] md:text-xs font-medium uppercase tracking-[0.2em]">
-                  Vue Globale de l'Itinéraire
+                  {t('global_view')}
                 </p>
               </div>
             </div>
