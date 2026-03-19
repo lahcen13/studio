@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useFirestore, useUser, useDoc, setDocumentNonBlocking, useMemoFirebase } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { TravelForm, Location, TransportMode } from './TravelForm';
@@ -21,7 +21,8 @@ import {
   Loader2,
   Map as MapIcon,
   Eye,
-  EyeOff
+  EyeOff,
+  Clock
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import dynamic from 'next/dynamic';
@@ -53,6 +54,7 @@ interface Step {
   completed: boolean;
   hidden?: boolean;
   color?: string;
+  durationHours: number;
   path?: PathPoint[] | null;
 }
 
@@ -66,6 +68,34 @@ const STELLAR_COLORS = [
   '#8b5cf6', // Violet
   '#f43f5e'  // Rose
 ];
+
+// Hubs et Liaisons pour le calcul de durée intermodal
+const PORTS = [
+  { name: "Marseille", lat: 43.2965, lon: 5.3698 },
+  { name: "Nice", lat: 43.6961, lon: 7.2717 },
+  { name: "Barcelone", lat: 41.3851, lon: 2.1734 },
+  { name: "Valence", lat: 39.4699, lon: -0.3763 },
+  { name: "Almeria", lat: 36.8340, lon: -2.4637 },
+  { name: "Algésiras", lat: 36.1248, lon: -5.4491 },
+  { name: "Tanger Med", lat: 35.7927, lon: -5.8112 },
+  { name: "Alger", lat: 36.7538, lon: 3.0588 },
+  { name: "Oran", lat: 35.6987, lon: -0.6359 },
+  { name: "Tunis", lat: 36.8065, lon: 10.1815 },
+];
+
+const FERRY_LINES = [
+  { from: "Marseille", to: "Alger", duration: 20 },
+  { from: "Marseille", to: "Tunis", duration: 22 },
+  { from: "Algésiras", to: "Tanger Med", duration: 1.5 },
+  { from: "Almeria", to: "Oran", duration: 8 },
+  { from: "Barcelone", to: "Alger", duration: 14 },
+  { from: "Nice", to: "Alger", duration: 24 },
+];
+
+interface TripEditorProps {
+  tripId: string | null;
+  onClose: () => void;
+}
 
 export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
   const db = useFirestore();
@@ -90,33 +120,86 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
     }
   }, [tripData]);
 
-  const handleAddStep = async (data: { from: Location; to: Location; mode: TransportMode }) => {
-    setIsRouteLoading(true);
-    let routePath: PathPoint[] | null = null;
+  const getDist = (l1: {lat: number, lon: number}, l2: {lat: number, lon: number}) => {
+    const R = 6371;
+    const dLat = (l2.lat - l1.lat) * Math.PI / 180;
+    const dLon = (l2.lon - l1.lon) * Math.PI / 180;
+    const a = Math.sin(dLat/2) * Math.sin(dLat/2) + Math.cos(l1.lat * Math.PI / 180) * Math.cos(l2.lat * Math.PI / 180) * Math.sin(dLon/2) * Math.sin(dLon/2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  };
 
-    if (data.mode !== 'plane') {
-      try {
-        const profile = data.mode === 'walking' ? 'foot' : 'driving';
-        const url = `https://router.project-osrm.org/route/v1/${profile}/${data.from.lon},${data.from.lat};${data.to.lon},${data.to.lat}?overview=full&geometries=geojson`;
-        
-        const res = await fetch(url);
-        if (res.ok) {
-          const result = await res.json();
-          if (result.routes?.[0]?.geometry?.coordinates) {
-            // Conversion en tableau d'objets pour éviter l'erreur de tableau imbriqué dans Firestore
-            routePath = result.routes[0].geometry.coordinates.map((c: any) => ({
-              lat: c[1],
-              lon: c[0]
-            }));
-          }
-        }
-      } catch (e) {
-        console.error("Erreur de routage OSRM:", e);
-      }
+  const calculateDuration = async (from: Location, to: Location, mode: TransportMode): Promise<{ duration: number, path: PathPoint[] | null }> => {
+    const directDist = getDist(from, to);
+    
+    if (mode === 'plane') {
+      return { duration: directDist / 850, path: null };
     }
 
-    const colorIndex = steps.length % STELLAR_COLORS.length;
+    const speed = mode === 'walking' ? 5 : 90;
+    const profile = mode === 'walking' ? 'foot' : 'driving';
     
+    try {
+      const url = `https://router.project-osrm.org/route/v1/${profile}/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`;
+      const res = await fetch(url);
+      const data = await res.json();
+
+      if (data.routes?.[0] && data.routes[0].distance < directDist * 2.5) {
+        const path = data.routes[0].geometry.coordinates.map((c: any) => ({ lat: c[1], lon: c[0] }));
+        return { duration: (data.routes[0].distance / 1000) / speed, path };
+      } else {
+        // Logique intermodale maritime
+        let bestOption = null;
+        let minTotalTime = Infinity;
+
+        for (const line of FERRY_LINES) {
+          const p1 = PORTS.find(p => p.name === line.from)!;
+          const p2 = PORTS.find(p => p.name === line.to)!;
+          for (const pair of [{start: p1, end: p2, dur: line.duration}, {start: p2, end: p1, dur: line.duration}]) {
+            const time = (getDist(from, pair.start) / speed) + pair.dur + (getDist(pair.end, to) / speed);
+            if (time < minTotalTime) {
+              minTotalTime = time;
+              bestOption = pair;
+            }
+          }
+        }
+
+        if (bestOption) {
+          const r1 = await fetch(`https://router.project-osrm.org/route/v1/${profile}/${from.lon},${from.lat};${bestOption.start.lon},${bestOption.start.lat}?overview=full&geometries=geojson`);
+          const d1 = await r1.json();
+          const r2 = await fetch(`https://router.project-osrm.org/route/v1/${profile}/${bestOption.end.lon},${bestOption.end.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`);
+          const d2 = await r2.json();
+          
+          let fullPath = null;
+          if (d1.routes?.[0] && d2.routes?.[0]) {
+            fullPath = [
+              ...d1.routes[0].geometry.coordinates.map((c: any) => ({ lat: c[1], lon: c[0] })),
+              { lat: bestOption.start.lat, lon: bestOption.start.lon },
+              { lat: bestOption.end.lat, lon: bestOption.end.lon },
+              ...d2.routes[0].geometry.coordinates.map((c: any) => ({ lat: c[1], lon: c[0] }))
+            ];
+          }
+          return { duration: minTotalTime, path: fullPath };
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+    
+    return { duration: (directDist * 1.2) / speed, path: [{lat: from.lat, lon: from.lon}, {lat: to.lat, lon: to.lon}] };
+  };
+
+  const formatDuration = (h: number) => {
+    const days = Math.floor(h / 24);
+    const hours = Math.floor(h % 24);
+    const mins = Math.round((h % 1) * 60);
+    return `${days > 0 ? days + 'j ' : ''}${hours}h ${mins}m`;
+  };
+
+  const handleAddStep = async (data: { from: Location; to: Location; mode: TransportMode }) => {
+    setIsRouteLoading(true);
+    const { duration, path } = await calculateDuration(data.from, data.to, data.mode);
+    
+    const colorIndex = steps.length % STELLAR_COLORS.length;
     const newStep: Step = {
       id: Math.random().toString(36).substr(2, 9),
       title: `${data.from.name.split(',')[0]} → ${data.to.name.split(',')[0]}`,
@@ -126,7 +209,8 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
       completed: false,
       hidden: false,
       color: STELLAR_COLORS[colorIndex],
-      path: routePath
+      durationHours: duration,
+      path
     };
 
     setSteps([...steps, newStep]);
@@ -170,6 +254,9 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
     }, 500);
   };
 
+  const totalDuration = useMemo(() => steps.reduce((acc, s) => acc + s.durationHours, 0), [steps]);
+  const remainingDuration = useMemo(() => steps.reduce((acc, s) => acc + (s.completed ? 0 : s.durationHours), 0), [steps]);
+
   if (isTripLoading) {
     return (
       <div className="flex justify-center py-20">
@@ -182,14 +269,27 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-8 items-start animate-fade-in-up">
       <div className="space-y-4 md:space-y-6">
         <div className="glass-card p-5 md:p-8 rounded-[1.5rem] md:rounded-[2.5rem] space-y-4 md:space-y-6">
-          <div className="space-y-1 md:space-y-2">
-            <Label className="text-[9px] md:text-[10px] uppercase tracking-[0.2em] md:tracking-[0.3em] text-muted-foreground ml-1">Nom du Voyage</Label>
-            <Input 
-              value={title} 
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ex: Tour d'Europe 2025"
-              className="h-12 md:h-14 bg-white/5 border-white/10 text-lg md:text-xl font-headline font-bold rounded-xl md:rounded-2xl focus:ring-primary/20"
-            />
+          <div className="flex flex-col sm:flex-row justify-between gap-4">
+            <div className="space-y-1 md:space-y-2 flex-1">
+              <Label className="text-[9px] md:text-[10px] uppercase tracking-[0.2em] md:tracking-[0.3em] text-muted-foreground ml-1">Nom du Voyage</Label>
+              <Input 
+                value={title} 
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Ex: Tour d'Europe 2025"
+                className="h-12 md:h-14 bg-white/5 border-white/10 text-lg md:text-xl font-headline font-bold rounded-xl md:rounded-2xl focus:ring-primary/20"
+              />
+            </div>
+            
+            <div className="flex gap-2 sm:pt-6">
+              <div className="glass-card px-4 py-2 rounded-2xl flex flex-col justify-center min-w-[100px]">
+                <span className="text-[8px] uppercase tracking-widest text-muted-foreground font-bold">Total</span>
+                <span className="text-xs font-bold font-headline text-primary">{formatDuration(totalDuration)}</span>
+              </div>
+              <div className="glass-card px-4 py-2 rounded-2xl flex flex-col justify-center min-w-[100px]">
+                <span className="text-[8px] uppercase tracking-widest text-muted-foreground font-bold">Restant</span>
+                <span className="text-xs font-bold font-headline text-accent">{formatDuration(remainingDuration)}</span>
+              </div>
+            </div>
           </div>
 
           <div className="space-y-3 md:space-y-4">
@@ -224,18 +324,24 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
                     </button>
 
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 mb-0.5">
-                        {step.mode === 'plane' ? <Plane className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} /> : 
-                         step.mode === 'car' ? <Car className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} /> : 
-                         <Footprints className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} />}
-                        <span className={cn(
-                          "text-[8px] md:text-[9px] font-bold uppercase tracking-widest",
-                          step.completed ? "text-muted-foreground" : ""
-                        )} style={{ color: step.completed ? undefined : step.color }}>
-                          {step.completed ? 'Mission Accomplie' : 
-                           step.mode === 'plane' ? 'Saut Aérien' : 
-                           step.mode === 'car' ? 'Transit Routier' : 
-                           'Exploration Pédestre'}
+                      <div className="flex items-center justify-between gap-1.5 mb-0.5">
+                        <div className="flex items-center gap-1.5">
+                          {step.mode === 'plane' ? <Plane className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} /> : 
+                           step.mode === 'car' ? <Car className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} /> : 
+                           <Footprints className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} />}
+                          <span className={cn(
+                            "text-[8px] md:text-[9px] font-bold uppercase tracking-widest",
+                            step.completed ? "text-muted-foreground" : ""
+                          )} style={{ color: step.completed ? undefined : step.color }}>
+                            {step.completed ? 'Mission Accomplie' : 
+                             step.mode === 'plane' ? 'Saut Aérien' : 
+                             step.mode === 'car' ? 'Transit Routier' : 
+                             'Exploration Pédestre'}
+                          </span>
+                        </div>
+                        <span className="text-[9px] font-bold text-muted-foreground flex items-center gap-1">
+                          <Clock className="h-2.5 w-2.5" />
+                          {formatDuration(step.durationHours)}
                         </span>
                       </div>
                       <p className="font-bold truncate text-xs md:text-sm">{step.title}</p>

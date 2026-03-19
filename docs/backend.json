@@ -56,6 +56,10 @@
                 "type": "string",
                 "description": "Code couleur hexadécimal pour le tracé de l'étape."
               },
+              "durationHours": {
+                "type": "number",
+                "description": "Durée estimée de l'étape en heures."
+              },
               "path": {
                 "type": "array",
                 "items": {
