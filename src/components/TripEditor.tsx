@@ -54,6 +54,7 @@ interface Step {
   completed: boolean;
   hidden?: boolean;
   color?: string;
+  path?: [number, number][] | null;
 }
 
 const STELLAR_COLORS = [
@@ -74,6 +75,7 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
   const [steps, setSteps] = useState<Step[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isRouteLoading, setIsRouteLoading] = useState(false);
 
   const tripRef = useMemoFirebase(() => {
     if (!db || !tripId) return null;
@@ -89,8 +91,22 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
     }
   }, [tripData]);
 
-  const handleAddStep = (data: { from: Location; to: Location; mode: TransportMode }) => {
-    // Choisir une couleur par défaut basée sur le nombre d'étapes existantes pour varier les couleurs
+  const handleAddStep = async (data: { from: Location; to: Location; mode: TransportMode }) => {
+    setIsRouteLoading(true);
+    let routePath: [number, number][] | null = null;
+
+    if (data.mode !== 'plane') {
+      try {
+        const res = await fetch(`https://router.project-osrm.org/route/v1/${data.mode === 'walking' ? 'foot' : 'driving'}/${data.from.lon},${data.from.lat};${data.to.lon},${data.to.lat}?overview=full&geometries=geojson`);
+        const result = await res.json();
+        if (result.routes?.[0]) {
+          routePath = result.routes[0].geometry.coordinates.map((c: any) => [c[1], c[0]]);
+        }
+      } catch (e) {
+        console.error("Routing error", e);
+      }
+    }
+
     const colorIndex = steps.length % STELLAR_COLORS.length;
     
     const newStep: Step = {
@@ -101,10 +117,13 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
       mode: data.mode,
       completed: false,
       hidden: false,
-      color: STELLAR_COLORS[colorIndex]
+      color: STELLAR_COLORS[colorIndex],
+      path: routePath
     };
+
     setSteps([...steps, newStep]);
     setShowForm(false);
+    setIsRouteLoading(false);
   };
 
   const removeStep = (id: string) => {
@@ -168,8 +187,8 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
           <div className="space-y-3 md:space-y-4">
             <div className="flex justify-between items-center px-1">
               <h3 className="font-headline font-bold text-base md:text-lg">Étapes du Périple</h3>
-              <Button size="sm" variant="outline" className="rounded-lg md:rounded-xl h-8 md:h-9 px-3 md:px-4 border-white/10 hover:bg-white/5 text-xs" onClick={() => setShowForm(true)}>
-                <Plus className="h-4 w-4 mr-1 md:mr-2" />
+              <Button size="sm" variant="outline" className="rounded-lg md:rounded-xl h-8 md:h-9 px-3 md:px-4 border-white/10 hover:bg-white/5 text-xs" onClick={() => setShowForm(true)} disabled={isRouteLoading}>
+                {isRouteLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4 mr-1 md:mr-2" />}
                 Ajouter
               </Button>
             </div>
@@ -256,7 +275,7 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
               <X className="h-4 w-4 mr-2" />
               Annuler
             </Button>
-            <Button className="w-full h-12 md:h-14 rounded-xl md:rounded-2xl btn-brilliant font-bold order-1 sm:order-2" onClick={saveTrip} disabled={isSaving || steps.length === 0}>
+            <Button className="w-full h-12 md:h-14 rounded-xl md:rounded-2xl btn-brilliant font-bold order-1 sm:order-2" onClick={saveTrip} disabled={isSaving || steps.length === 0 || isRouteLoading}>
               {isSaving ? <Loader2 className="h-5 w-5 animate-spin" /> : <Save className="h-5 w-5 mr-2" />}
               {tripId ? 'Mettre à jour' : 'Enregistrer le Voyage'}
             </Button>

@@ -55,6 +55,16 @@
               "color": {
                 "type": "string",
                 "description": "Code couleur hexadécimal pour le tracé de l'étape."
+              },
+              "path": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": { "type": "number" },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "description": "Liste de coordonnées [lat, lon] pour le tracé précis de l'étape."
               }
             }
           }
