@@ -22,11 +22,31 @@ import {
   Map as MapIcon,
   Eye,
   EyeOff,
-  Clock
+  Clock,
+  GripVertical
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import dynamic from 'next/dynamic';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+
+// Dnd Kit Imports
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+  useSortable,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 
 const JourneyMap = dynamic(
   () => import('./JourneyMap').then((mod) => mod.JourneyMap),
@@ -91,6 +111,123 @@ const FERRY_LINES = [
   { from: "Nice", to: "Alger", duration: 24 },
 ];
 
+interface SortableStepProps {
+  step: Step;
+  toggleStep: (id: string) => void;
+  toggleVisibility: (id: string) => void;
+  removeStep: (id: string) => void;
+  updateStepColor: (id: string, color: string) => void;
+  formatDuration: (h: number) => string;
+}
+
+function SortableStep({ 
+  step, 
+  toggleStep, 
+  toggleVisibility, 
+  removeStep, 
+  updateStepColor, 
+  formatDuration 
+}: SortableStepProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging
+  } = useSortable({ id: step.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 50 : undefined,
+  };
+
+  return (
+    <div 
+      ref={setNodeRef}
+      style={style}
+      className={cn(
+        "glass-card p-3 md:p-4 rounded-xl md:rounded-2xl flex items-center gap-3 md:gap-4 group border-white/5 transition-all",
+        step.completed && "opacity-50 grayscale-[0.8] bg-white/2",
+        isDragging && "opacity-80 scale-[1.02] shadow-2xl border-primary/50"
+      )}
+    >
+      <div 
+        {...attributes} 
+        {...listeners} 
+        className="cursor-grab active:cursor-grabbing p-1 hover:bg-white/10 rounded-lg text-muted-foreground transition-colors"
+      >
+        <GripVertical className="h-4 w-4" />
+      </div>
+
+      <button onClick={() => toggleStep(step.id)} className="shrink-0 transition-transform active:scale-90">
+        {step.completed ? (
+          <CheckCircle2 className="h-5 w-5 md:h-6 md:w-6 text-primary fill-primary/10" />
+        ) : (
+          <Circle className="h-5 w-5 md:h-6 md:w-6 text-muted-foreground" />
+        )}
+      </button>
+
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center justify-between gap-1.5 mb-0.5">
+          <div className="flex items-center gap-1.5">
+            {step.mode === 'plane' ? <Plane className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} /> : 
+             step.mode === 'car' ? <Car className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} /> : 
+             <Footprints className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} />}
+            <span className={cn(
+              "text-[8px] md:text-[9px] font-bold uppercase tracking-widest",
+              step.completed ? "text-muted-foreground" : ""
+            )} style={{ color: step.completed ? undefined : step.color }}>
+              {step.completed ? 'Mission Accomplie' : 
+               step.mode === 'plane' ? 'Saut Aérien' : 
+               step.mode === 'car' ? 'Transit Routier' : 
+               'Exploration Pédestre'}
+            </span>
+          </div>
+          <span className="text-[9px] font-bold text-muted-foreground flex items-center gap-1">
+            <Clock className="h-2.5 w-2.5" />
+            {formatDuration(step.durationHours)}
+          </span>
+        </div>
+        <p className="font-bold truncate text-xs md:text-sm">{step.title}</p>
+      </div>
+
+      <div className="flex items-center gap-1 opacity-100 lg:opacity-0 group-hover:opacity-100 transition-opacity">
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button size="icon" variant="ghost" className="h-8 w-8 rounded-lg" disabled={step.completed}>
+              <div className="h-4 w-4 rounded-full border border-white/20" style={{ backgroundColor: step.completed ? '#6b7280' : step.color }} />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-40 p-2 glass-card border-white/10 rounded-xl">
+            <div className="grid grid-cols-4 gap-2">
+              {STELLAR_COLORS.map((c) => (
+                <button
+                  key={c}
+                  className={cn(
+                    "h-6 w-6 rounded-full border border-white/10 transition-transform hover:scale-110",
+                    step.color === c && "ring-2 ring-primary ring-offset-2 ring-offset-background"
+                  )}
+                  style={{ backgroundColor: c }}
+                  onClick={() => updateStepColor(step.id, c)}
+                />
+              ))}
+            </div>
+          </PopoverContent>
+        </Popover>
+
+        <Button size="icon" variant="ghost" className="h-8 w-8 rounded-lg" onClick={() => toggleVisibility(step.id)}>
+          {step.hidden ? <EyeOff className="h-4 w-4 text-muted-foreground" /> : <Eye className="h-4 w-4 text-primary" />}
+        </Button>
+        <Button size="icon" variant="ghost" className="h-8 w-8 rounded-lg text-destructive hover:bg-destructive/10" onClick={() => removeStep(step.id)}>
+          <Trash2 className="h-4 w-4" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 interface TripEditorProps {
   tripId: string | null;
   onClose: () => void;
@@ -104,6 +241,17 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
   const [showForm, setShowForm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isRouteLoading, setIsRouteLoading] = useState(false);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 8, // Sensibilité au glissement pour éviter les clics accidentels
+      },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
 
   const tripRef = useMemoFirebase(() => {
     if (!db || !tripId) return null;
@@ -130,7 +278,6 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
   useEffect(() => {
     if (tripData) {
       setTitle(tripData.title || '');
-      // Migration pour les anciennes données sans durée
       const loadedSteps = (tripData.steps || []).map((s: any) => ({
         ...s,
         durationHours: typeof s.durationHours === 'number' ? s.durationHours : calculateSimpleDuration(s.from, s.to, s.mode)
@@ -245,6 +392,18 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
     setSteps(steps.map(s => s.id === id ? { ...s, color } : s));
   };
 
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+
+    if (active.id !== over?.id) {
+      setSteps((items) => {
+        const oldIndex = items.findIndex((item) => item.id === active.id);
+        const newIndex = items.findIndex((item) => item.id === over?.id);
+        return arrayMove(items, oldIndex, newIndex);
+      });
+    }
+  };
+
   const saveTrip = () => {
     if (!db || !user) return;
     setIsSaving(true);
@@ -318,79 +477,30 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
                   <p className="text-xs md:text-sm text-muted-foreground">Aucune étape. Commencez par en ajouter une pour visualiser votre trajet.</p>
                 </div>
               ) : (
-                steps.map((step) => (
-                  <div 
-                    key={step.id} 
-                    className={cn(
-                      "glass-card p-3 md:p-4 rounded-xl md:rounded-2xl flex items-center gap-3 md:gap-4 group border-white/5 transition-all",
-                      step.completed && "opacity-50 grayscale-[0.8] bg-white/2"
-                    )}
+                <DndContext 
+                  sensors={sensors}
+                  collisionDetection={closestCenter}
+                  onDragEnd={handleDragEnd}
+                >
+                  <SortableContext 
+                    items={steps.map(s => s.id)}
+                    strategy={verticalListSortingStrategy}
                   >
-                    <button onClick={() => toggleStep(step.id)} className="shrink-0 transition-transform active:scale-90">
-                      {step.completed ? (
-                        <CheckCircle2 className="h-5 w-5 md:h-6 md:w-6 text-primary fill-primary/10" />
-                      ) : (
-                        <Circle className="h-5 w-5 md:h-6 md:w-6 text-muted-foreground" />
-                      )}
-                    </button>
-
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-1.5 mb-0.5">
-                        <div className="flex items-center gap-1.5">
-                          {step.mode === 'plane' ? <Plane className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} /> : 
-                           step.mode === 'car' ? <Car className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} /> : 
-                           <Footprints className="h-3 w-3" style={{ color: step.completed ? undefined : step.color }} />}
-                          <span className={cn(
-                            "text-[8px] md:text-[9px] font-bold uppercase tracking-widest",
-                            step.completed ? "text-muted-foreground" : ""
-                          )} style={{ color: step.completed ? undefined : step.color }}>
-                            {step.completed ? 'Mission Accomplie' : 
-                             step.mode === 'plane' ? 'Saut Aérien' : 
-                             step.mode === 'car' ? 'Transit Routier' : 
-                             'Exploration Pédestre'}
-                          </span>
-                        </div>
-                        <span className="text-[9px] font-bold text-muted-foreground flex items-center gap-1">
-                          <Clock className="h-2.5 w-2.5" />
-                          {formatDuration(step.durationHours)}
-                        </span>
-                      </div>
-                      <p className="font-bold truncate text-xs md:text-sm">{step.title}</p>
+                    <div className="space-y-2 md:space-y-3">
+                      {steps.map((step) => (
+                        <SortableStep 
+                          key={step.id}
+                          step={step}
+                          toggleStep={toggleStep}
+                          toggleVisibility={toggleVisibility}
+                          removeStep={removeStep}
+                          updateStepColor={updateStepColor}
+                          formatDuration={formatDuration}
+                        />
+                      ))}
                     </div>
-
-                    <div className="flex items-center gap-1 opacity-100 lg:opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Popover>
-                        <PopoverTrigger asChild>
-                          <Button size="icon" variant="ghost" className="h-8 w-8 rounded-lg" disabled={step.completed}>
-                            <div className="h-4 w-4 rounded-full border border-white/20" style={{ backgroundColor: step.completed ? '#6b7280' : step.color }} />
-                          </Button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-40 p-2 glass-card border-white/10 rounded-xl">
-                          <div className="grid grid-cols-4 gap-2">
-                            {STELLAR_COLORS.map((c) => (
-                              <button
-                                key={c}
-                                className={cn(
-                                  "h-6 w-6 rounded-full border border-white/10 transition-transform hover:scale-110",
-                                  step.color === c && "ring-2 ring-primary ring-offset-2 ring-offset-background"
-                                )}
-                                style={{ backgroundColor: c }}
-                                onClick={() => updateStepColor(step.id, c)}
-                              />
-                            ))}
-                          </div>
-                        </PopoverContent>
-                      </Popover>
-
-                      <Button size="icon" variant="ghost" className="h-8 w-8 rounded-lg" onClick={() => toggleVisibility(step.id)}>
-                        {step.hidden ? <EyeOff className="h-4 w-4 text-muted-foreground" /> : <Eye className="h-4 w-4 text-primary" />}
-                      </Button>
-                      <Button size="icon" variant="ghost" className="h-8 w-8 rounded-lg text-destructive hover:bg-destructive/10" onClick={() => removeStep(step.id)}>
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-                ))
+                  </SortableContext>
+                </DndContext>
               )}
             </div>
           </div>
