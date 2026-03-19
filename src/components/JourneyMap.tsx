@@ -33,7 +33,7 @@ function ChangeView({ bounds }: { bounds: L.LatLngBoundsExpression }) {
   const map = useMap();
   useEffect(() => {
     if (bounds) {
-      map.fitBounds(bounds, { padding: [50, 50], maxZoom: 12 });
+      map.fitBounds(bounds, { padding: [50, 50], maxZoom: 12, animate: true });
     }
   }, [bounds, map]);
   return null;
@@ -84,10 +84,25 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
 
   const bounds = useMemo(() => {
     if (visibleSteps.length === 0) return null;
-    const coords = visibleSteps.flatMap(s => [
-      [s.from.lat, s.from.lon] as [number, number],
-      [s.to.lat, s.to.lon] as [number, number]
-    ]);
+    
+    // On filtre les étapes qui ne sont pas encore terminées (pas grises)
+    const activeSteps = visibleSteps.filter(s => !s.completed);
+    
+    // Si il y a des étapes actives, on zoom sur elles. Sinon on zoom sur tout le voyage.
+    const stepsToZoom = activeSteps.length > 0 ? activeSteps : visibleSteps;
+    
+    const coords: [number, number][] = [];
+    stepsToZoom.forEach((step, idx) => {
+      // On ajoute les points de départ et d'arrivée
+      coords.push([step.from.lat, step.from.lon]);
+      coords.push([step.to.lat, step.to.lon]);
+      
+      // On ajoute aussi les points du tracé réel pour un zoom plus précis
+      if (step.path && step.path.length > 0) {
+        step.path.forEach(p => coords.push([p.lat, p.lon]));
+      }
+    });
+
     return L.latLngBounds(coords);
   }, [visibleSteps]);
 
