@@ -88,7 +88,6 @@ export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
       
       setSuggestions(results);
     } catch (err) {
-      // Handle network errors silently to avoid crashing the UI
       setSuggestions([]);
     } finally {
       setLoading(false);

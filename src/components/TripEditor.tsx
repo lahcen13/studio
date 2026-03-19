@@ -30,7 +30,6 @@ import dynamic from 'next/dynamic';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useTranslation } from '@/lib/language-context';
 
-// Dnd Kit Imports
 import {
   DndContext,
   closestCenter,
@@ -322,7 +321,7 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
       const res = await fetch(url);
       const data = await res.json();
 
-      if (data.routes?.[0] && data.routes[0].distance < directDist * 3000) {
+      if (data.routes?.[0] && data.routes[0].distance < directDist * 2500) {
         const path = data.routes[0].geometry.coordinates.map((c: any) => ({ lat: c[1], lon: c[0] }));
         return { duration: (data.routes[0].distance / 1000) / speed, path };
       } 
