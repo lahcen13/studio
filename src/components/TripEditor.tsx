@@ -20,14 +20,22 @@ import {
   Footprints,
   Save,
   X,
-  Loader2
+  Loader2,
+  Map as MapIcon
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import dynamic from 'next/dynamic';
 
 const JourneyMap = dynamic(
   () => import('./JourneyMap').then((mod) => mod.JourneyMap),
-  { ssr: false }
+  { 
+    ssr: false,
+    loading: () => (
+      <div className="w-full h-full rounded-[2rem] glass-card flex items-center justify-center min-h-[300px]">
+        <Loader2 className="h-6 w-6 text-primary animate-spin" />
+      </div>
+    )
+  }
 );
 
 interface TripEditorProps {
@@ -52,7 +60,6 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
   const [showForm, setShowForm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Correction : Mémoïser la référence du document pour éviter les boucles de rendu
   const tripRef = useMemoFirebase(() => {
     if (!db || !tripId) return null;
     return doc(db, 'trips', tripId);
@@ -140,17 +147,17 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
 
           <div className="space-y-3 md:space-y-4">
             <div className="flex justify-between items-center px-1">
-              <h3 className="font-headline font-bold text-base md:text-lg">Étapes</h3>
+              <h3 className="font-headline font-bold text-base md:text-lg">Étapes du Périple</h3>
               <Button size="sm" variant="outline" className="rounded-lg md:rounded-xl h-8 md:h-9 px-3 md:px-4 border-white/10 hover:bg-white/5 text-xs" onClick={() => setShowForm(true)}>
                 <Plus className="h-4 w-4 mr-1 md:mr-2" />
                 Ajouter
               </Button>
             </div>
 
-            <div className="space-y-2 md:space-y-3">
+            <div className="space-y-2 md:space-y-3 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
               {steps.length === 0 ? (
-                <div className="border-2 border-dashed border-white/5 rounded-2xl md:rounded-3xl p-6 md:p-8 text-center">
-                  <p className="text-xs md:text-sm text-muted-foreground">Aucune étape. Commencez par en ajouter une.</p>
+                <div className="border-2 border-dashed border-white/5 rounded-2xl md:rounded-3xl p-6 md:p-8 text-center bg-white/2">
+                  <p className="text-xs md:text-sm text-muted-foreground">Aucune étape. Commencez par en ajouter une pour visualiser votre trajet.</p>
                 </div>
               ) : (
                 steps.map((step, idx) => (
@@ -170,12 +177,15 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
                     </button>
 
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 mb-0.5">
                         {step.mode === 'plane' ? <Plane className="h-3 w-3 text-primary" /> : 
-                         step.mode === 'car' ? <Car className="h-3 w-3 text-primary" /> : 
-                         <Footprints className="h-3 w-3 text-primary" />}
-                        <span className="text-[8px] md:text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                          {step.mode === 'plane' ? 'Vol' : step.mode === 'car' ? 'Route' : 'Marche'}
+                         step.mode === 'car' ? <Car className="h-3 w-3 text-accent" /> : 
+                         <Footprints className="h-3 w-3 text-[#10b981]" />}
+                        <span className={cn(
+                          "text-[8px] md:text-[9px] font-bold uppercase tracking-widest",
+                          step.mode === 'plane' ? "text-primary" : step.mode === 'car' ? "text-accent" : "text-[#10b981]"
+                        )}>
+                          {step.mode === 'plane' ? 'Saut Aérien' : step.mode === 'car' ? 'Transit Routier' : 'Exploration Pédestre'}
                         </span>
                       </div>
                       <p className="font-bold truncate text-xs md:text-sm">{step.title}</p>
@@ -205,38 +215,35 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
             </Button>
             <Button className="w-full h-12 md:h-14 rounded-xl md:rounded-2xl btn-brilliant font-bold order-1 sm:order-2" onClick={saveTrip} disabled={isSaving || steps.length === 0}>
               {isSaving ? <Loader2 className="h-5 w-5 animate-spin" /> : <Save className="h-5 w-5 mr-2" />}
-              {tripId ? 'Mettre à jour' : 'Enregistrer'}
+              {tripId ? 'Mettre à jour' : 'Enregistrer le Voyage'}
             </Button>
           </div>
         </div>
       </div>
 
-      <div className="space-y-4 md:space-y-6">
+      <div className="space-y-4 md:space-y-6 lg:sticky lg:top-8">
         {showForm ? (
           <div className="animate-fade-in-up">
             <TravelForm onSubmit={handleAddStep} compact />
+            <Button 
+              variant="ghost" 
+              className="w-full mt-4 text-muted-foreground hover:text-white"
+              onClick={() => setShowForm(false)}
+            >
+              <X className="h-4 w-4 mr-2" />
+              Fermer le formulaire
+            </Button>
           </div>
         ) : (
-          <div className="glass-card rounded-[1.5rem] md:rounded-[2.5rem] overflow-hidden border-white/10 relative group">
-            <div className="h-[250px] md:h-[400px]">
-              {steps.length > 0 ? (
-                <JourneyMap 
-                  from={steps[0].from} 
-                  to={steps[steps.length-1].to} 
-                  mode={steps[0].mode} 
-                />
-              ) : (
-                <div className="h-full flex flex-col items-center justify-center space-y-4 bg-black/20">
-                  <div className="h-10 w-10 md:h-12 md:w-12 rounded-full border-2 border-dashed border-white/20" />
-                  <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-bold">Visualisation Globale</p>
-                </div>
-              )}
-            </div>
-            <div className="absolute inset-0 bg-gradient-to-t from-background via-transparent to-transparent pointer-events-none" />
-            <div className="absolute bottom-4 md:bottom-8 left-4 md:left-8 right-4 md:right-8 text-center">
-              <p className="text-xs md:text-sm font-medium text-white/60">
-                La carte s'adapte automatiquement à vos étapes.
-              </p>
+          <div className="glass-card rounded-[1.5rem] md:rounded-[2.5rem] overflow-hidden border-white/10 relative group h-[400px] md:h-[600px]">
+            <JourneyMap steps={steps} />
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-background/80 to-transparent p-6 pointer-events-none text-center">
+              <div className="flex items-center justify-center gap-2 text-white/60">
+                <MapIcon className="h-4 w-4" />
+                <p className="text-[10px] md:text-xs font-medium uppercase tracking-[0.2em]">
+                  Vue Globale de l'Itinéraire
+                </p>
+              </div>
             </div>
           </div>
         )}
