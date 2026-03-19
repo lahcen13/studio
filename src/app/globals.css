@@ -1,3 +1,4 @@
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -85,7 +86,7 @@
 
 /* Custom Marker Styling */
 .marker-done {
-  filter: grayscale(100%) brightness(0.7) opacity(0.6) !important;
+  filter: grayscale(100%) brightness(0.6) contrast(0.8) opacity(0.7) !important;
 }
 
 /* Route Animation */

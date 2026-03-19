@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useEffect, useState, useMemo } from 'react';
@@ -58,10 +59,12 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
 
   const segments = useMemo(() => {
     return visibleSteps.map(step => {
+      // Si un chemin précis (OSRM) est disponible, on l'utilise
       if (step.path && step.path.length > 0) {
         return step.path;
       }
 
+      // Sinon, on génère un tracé par défaut (arc pour avion, droite pour le reste)
       const points: [number, number][] = [[step.from.lat, step.from.lon]];
       const resolution = 40;
 
@@ -91,7 +94,7 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
     return L.latLngBounds(coords);
   }, [visibleSteps]);
 
-  // Function to get memoized icon based on completion status
+  // Fonction pour obtenir l'icône de marqueur personnalisée selon l'état
   const getMarkerIcon = (completed?: boolean) => {
     return L.icon({
       iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.3.1/images/marker-icon.png',

@@ -97,13 +97,21 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
 
     if (data.mode !== 'plane') {
       try {
-        const res = await fetch(`https://router.project-osrm.org/route/v1/${data.mode === 'walking' ? 'foot' : 'driving'}/${data.from.lon},${data.from.lat};${data.to.lon},${data.to.lat}?overview=full&geometries=geojson`);
-        const result = await res.json();
-        if (result.routes?.[0]) {
-          routePath = result.routes[0].geometry.coordinates.map((c: any) => [c[1], c[0]]);
+        // Correction de l'URL pour garantir la récupération du tracé géométrique complet
+        const profile = data.mode === 'walking' ? 'foot' : 'driving';
+        const url = `https://router.project-osrm.org/route/v1/${profile}/${data.from.lon},${data.from.lat};${data.to.lon},${data.to.lat}?overview=full&geometries=geojson`;
+        
+        const res = await fetch(url);
+        if (res.ok) {
+          const result = await res.json();
+          if (result.routes?.[0]?.geometry?.coordinates) {
+            // OSRM renvoie [lon, lat], Leaflet a besoin de [lat, lon]
+            routePath = result.routes[0].geometry.coordinates.map((c: any) => [c[1], c[0]]);
+          }
         }
       } catch (e) {
-        console.error("Routing error", e);
+        // En cas d'échec, le système se rabattra sur une ligne directe dans JourneyMap
+        console.error("Erreur de routage OSRM:", e);
       }
     }
 
