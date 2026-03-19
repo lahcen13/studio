@@ -61,7 +61,11 @@ export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
     setLoading(true);
     try {
       const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=6&lang=${language}`);
-      if (!res.ok) throw new Error('API Error');
+      if (!res.ok) {
+        console.warn('Geocoding API responded with error', res.status);
+        setSuggestions([]);
+        return;
+      }
       
       const data = await res.json();
       const features = data?.features || [];
@@ -86,7 +90,7 @@ export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
       
       setSuggestions(results);
     } catch (err) {
-      console.error("Geocoding error", err);
+      console.error("Geocoding fetch error", err);
       setSuggestions([]);
     } finally {
       setLoading(false);
@@ -136,7 +140,7 @@ export const TravelForm = ({ onSubmit, compact = false }: TravelFormProps) => {
               {t('app_title')}
             </h1>
             <p className="text-muted-foreground text-xs md:text-sm font-medium">
-              Choose your transportation mode.
+              Plan your multi-step journey.
             </p>
           </div>
         )}

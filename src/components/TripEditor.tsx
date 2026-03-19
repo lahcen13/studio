@@ -351,7 +351,7 @@ export const TripEditor = ({ tripId, onClose }: TripEditorProps) => {
       try {
         const r1 = await fetch(`https://router.project-osrm.org/route/v1/${profile}/${from.lon},${from.lat};${bestOption.start.lon},${bestOption.start.lat}?overview=full&geometries=geojson`);
         const d1 = await r1.json();
-        const r2 = await fetch(`https://router.project-osrm.org/route/v1/${profile}/${bestOption.end.lon},${bestOption.end.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`);
+        const r2 = await fetch(`https://router.project-osrm.org/route/v1/${profile}/${bestOption.end.lon},${bestOption.end.lat}?overview=full&geometries=geojson`);
         const d2 = await r2.json();
         
         let fullPath = null;
