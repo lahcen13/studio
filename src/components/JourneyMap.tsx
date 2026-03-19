@@ -38,12 +38,6 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
   const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
-    delete (L.Icon.Default.prototype as any)._getIconUrl;
-    L.Icon.Default.mergeOptions({
-      iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.3.1/images/marker-icon-2x.png',
-      iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.3.1/images/marker-icon.png',
-      shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.3.1/images/marker-shadow.png',
-    });
     setIsMounted(true);
   }, []);
 
@@ -59,12 +53,10 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
 
   const segments = useMemo(() => {
     return visibleSteps.map(step => {
-      // Si un chemin précis (OSRM) est disponible, on l'utilise
       if (step.path && step.path.length > 0) {
         return step.path;
       }
 
-      // Sinon, on génère un tracé par défaut (arc pour avion, droite pour le reste)
       const points: [number, number][] = [[step.from.lat, step.from.lon]];
       const resolution = 40;
 
@@ -94,17 +86,19 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
     return L.latLngBounds(coords);
   }, [visibleSteps]);
 
-  // Fonction pour obtenir l'icône de marqueur personnalisée selon l'état
-  const getMarkerIcon = (completed?: boolean) => {
-    return L.icon({
-      iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.3.1/images/marker-icon.png',
-      iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.3.1/images/marker-icon-2x.png',
-      shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.3.1/images/marker-shadow.png',
-      iconSize: [25, 41],
-      iconAnchor: [12, 41],
-      popupAnchor: [1, -34],
-      shadowSize: [41, 41],
-      className: completed ? 'marker-done' : ''
+  // Fonction pour générer une icône SVG colorée
+  const createColoredIcon = (color: string) => {
+    const svgTemplate = `
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${color}" width="32" height="32" stroke="white" stroke-width="1.5">
+        <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+      </svg>
+    `;
+    
+    return L.divIcon({
+      html: svgTemplate,
+      className: 'custom-div-icon',
+      iconSize: [32, 32],
+      iconAnchor: [16, 32],
     });
   };
 
@@ -133,30 +127,35 @@ export const JourneyMap = ({ steps, from, to, mode, customPath }: JourneyMapProp
         
         {bounds && <ChangeView bounds={bounds} />}
 
-        {visibleSteps.map((step, idx) => (
-          <React.Fragment key={`step-${idx}`}>
-            <Marker 
-              position={[step.from.lat, step.from.lon]} 
-              icon={getMarkerIcon(step.completed)}
-            />
-            <Marker 
-              position={[step.to.lat, step.to.lon]} 
-              icon={getMarkerIcon(step.completed)}
-            />
-            
-            <Polyline
-              positions={segments[idx]}
-              pathOptions={{
-                color: step.completed ? '#6b7280' : (step.color || '#4A26DE'),
-                weight: step.mode === 'walking' ? 3 : 4,
-                dashArray: step.mode === 'plane' ? '12, 12' : 'none',
-                lineCap: 'round',
-                opacity: step.completed ? 0.5 : 0.9,
-                className: (step.mode === 'plane' && !step.completed) ? 'route-flow-animation' : ''
-              }}
-            />
-          </React.Fragment>
-        ))}
+        {visibleSteps.map((step, idx) => {
+          const stepColor = step.completed ? '#6b7280' : (step.color || '#4A26DE');
+          const icon = createColoredIcon(stepColor);
+          
+          return (
+            <React.Fragment key={`step-${idx}`}>
+              <Marker 
+                position={[step.from.lat, step.from.lon]} 
+                icon={icon}
+              />
+              <Marker 
+                position={[step.to.lat, step.to.lon]} 
+                icon={icon}
+              />
+              
+              <Polyline
+                positions={segments[idx]}
+                pathOptions={{
+                  color: stepColor,
+                  weight: step.mode === 'walking' ? 3 : 4,
+                  dashArray: step.mode === 'plane' ? '12, 12' : 'none',
+                  lineCap: 'round',
+                  opacity: step.completed ? 0.5 : 0.9,
+                  className: (step.mode === 'plane' && !step.completed) ? 'route-flow-animation' : ''
+                }}
+              />
+            </React.Fragment>
+          );
+        })}
       </MapContainer>
       
       <div className="absolute top-4 left-4 z-10 pointer-events-none flex flex-col gap-2">
