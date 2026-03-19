@@ -5,7 +5,7 @@ import { useCollection, useFirestore, useUser, deleteDocumentNonBlocking } from 
 import { collection, query, where, doc } from 'firebase/firestore';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Calendar, Trash2, ChevronRight, Plane, Car, Footprints, Loader2 } from 'lucide-react';
+import { Calendar, Trash2, ChevronRight, Plane, Car, Footprints, Loader2, Clock } from 'lucide-react';
 import { useMemoFirebase } from '@/firebase/provider';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
@@ -18,7 +18,6 @@ export const TripDashboard = ({ onEditTrip }: TripDashboardProps) => {
   const db = useFirestore();
   const { user, isUserLoading: isAuthLoading } = useUser();
 
-  // Suppression du orderBy pour éviter les erreurs d'index manquant qui bloquent le chargement
   const tripsQuery = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
     return query(
@@ -30,6 +29,17 @@ export const TripDashboard = ({ onEditTrip }: TripDashboardProps) => {
   const { data: trips, isLoading: isDataLoading } = useCollection(tripsQuery);
 
   const isLoading = isAuthLoading || isDataLoading;
+
+  const formatDurationShort = (h: number) => {
+    if (!h || h <= 0) return null;
+    const days = Math.floor(h / 24);
+    const hours = Math.floor(h % 24);
+    const mins = Math.round((h % 1) * 60);
+    
+    if (days > 0) return `${days}j ${hours}h`;
+    if (hours > 0) return `${hours}h ${mins > 0 ? mins + 'm' : ''}`;
+    return `${mins}m`;
+  };
 
   if (isLoading) {
     return (
@@ -66,66 +76,85 @@ export const TripDashboard = ({ onEditTrip }: TripDashboardProps) => {
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-fade-in-up">
-      {trips.map((trip) => (
-        <Card 
-          key={trip.id} 
-          onClick={() => onEditTrip(trip.id)}
-          className="glass-card hover:bg-white/10 transition-all cursor-pointer group border-white/5 relative overflow-hidden p-6 space-y-6"
-        >
-          <div className="flex justify-between items-start">
-            <div className="space-y-1">
-              <h3 className="font-headline font-bold text-xl leading-tight truncate max-w-[180px]">
-                {trip.title || "Voyage sans nom"}
-              </h3>
-              <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-bold flex items-center gap-1.5">
-                <Calendar className="h-3 w-3" />
-                {trip.createdAt ? format(new Date(trip.createdAt), 'dd MMMM yyyy', { locale: fr }) : "Date inconnue"}
-              </p>
-            </div>
-            <Button 
-              variant="ghost" 
-              size="icon" 
-              className="h-8 w-8 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-              onClick={(e) => handleDelete(e, trip.id)}
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
-          </div>
+      {trips.map((trip) => {
+        const remainingHours = trip.steps?.reduce((acc: number, s: any) => 
+          acc + (s.completed ? 0 : (Number(s.durationHours) || 0)), 0) || 0;
+        const totalSteps = trip.steps?.length || 0;
+        const completedSteps = trip.steps?.filter((s: any) => s.completed).length || 0;
+        const progress = totalSteps > 0 ? (completedSteps / totalSteps) * 100 : 0;
 
-          <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <div className="flex -space-x-2">
-                {trip.steps?.slice(0, 3).map((step: any, idx: number) => (
-                  <div key={idx} className="h-8 w-8 rounded-full bg-primary/20 border-2 border-background flex items-center justify-center">
-                    {step.mode === 'plane' ? <Plane className="h-3 w-3 text-primary" /> : 
-                     step.mode === 'car' ? <Car className="h-3 w-3 text-primary" /> : 
-                     <Footprints className="h-3 w-3 text-primary" />}
-                  </div>
-                ))}
+        return (
+          <Card 
+            key={trip.id} 
+            onClick={() => onEditTrip(trip.id)}
+            className="glass-card hover:bg-white/10 transition-all cursor-pointer group border-white/5 relative overflow-hidden p-6 space-y-6"
+          >
+            <div className="flex justify-between items-start">
+              <div className="space-y-1">
+                <h3 className="font-headline font-bold text-xl leading-tight truncate max-w-[180px]">
+                  {trip.title || "Voyage sans nom"}
+                </h3>
+                <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-bold flex items-center gap-1.5">
+                  <Calendar className="h-3 w-3" />
+                  {trip.createdAt ? format(new Date(trip.createdAt), 'dd MMMM yyyy', { locale: fr }) : "Date inconnue"}
+                </p>
               </div>
-              <span className="text-xs font-medium text-muted-foreground">
-                {trip.steps?.length || 0} étape{trip.steps?.length > 1 ? 's' : ''}
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                className="h-8 w-8 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                onClick={(e) => handleDelete(e, trip.id)}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="flex -space-x-2">
+                    {trip.steps?.slice(0, 3).map((step: any, idx: number) => (
+                      <div key={idx} className="h-8 w-8 rounded-full bg-primary/20 border-2 border-background flex items-center justify-center">
+                        {step.mode === 'plane' ? <Plane className="h-3 w-3 text-primary" /> : 
+                         step.mode === 'car' ? <Car className="h-3 w-3 text-primary" /> : 
+                         <Footprints className="h-3 w-3 text-primary" />}
+                      </div>
+                    ))}
+                  </div>
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {totalSteps} étape{totalSteps > 1 ? 's' : ''}
+                  </span>
+                </div>
+                
+                {remainingHours > 0 && (
+                  <div className="flex items-center gap-1.5 px-2 py-1 bg-accent/10 rounded-lg border border-accent/20">
+                    <Clock className="h-3 w-3 text-accent" />
+                    <span className="text-[9px] font-bold text-accent uppercase tracking-tighter">
+                      {formatDurationShort(remainingHours)} restant
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
+                <div 
+                  className="h-full bg-primary transition-all duration-500" 
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-between items-center pt-2">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-primary">
+                {completedSteps} / {totalSteps} Terminé
               </span>
+              <div className="h-8 w-8 bg-white/5 rounded-xl flex items-center justify-center group-hover:bg-primary/20 group-hover:text-primary transition-colors">
+                <ChevronRight className="h-4 w-4" />
+              </div>
             </div>
-
-            <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
-              <div 
-                className="h-full bg-primary transition-all duration-500" 
-                style={{ width: `${trip.steps?.length ? (trip.steps.filter((s: any) => s.completed).length / trip.steps.length) * 100 : 0}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="flex justify-between items-center pt-2">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-primary">
-              {trip.steps?.filter((s: any) => s.completed).length || 0} / {trip.steps?.length || 0} Terminé
-            </span>
-            <div className="h-8 w-8 bg-white/5 rounded-xl flex items-center justify-center group-hover:bg-primary/20 group-hover:text-primary transition-colors">
-              <ChevronRight className="h-4 w-4" />
-            </div>
-          </div>
-        </Card>
-      ))}
+          </Card>
+        );
+      })}
     </div>
   );
 };
