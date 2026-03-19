@@ -1,12 +1,11 @@
-
 "use client";
 
 import React from 'react';
 import { useCollection, useFirestore, useUser, deleteDocumentNonBlocking } from '@/firebase';
-import { collection, query, where, orderBy, doc } from 'firebase/firestore';
+import { collection, query, where, doc } from 'firebase/firestore';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { MapPin, Calendar, Trash2, ChevronRight, Plane, Car, Footprints, Loader2, Plus } from 'lucide-react';
+import { Calendar, Trash2, ChevronRight, Plane, Car, Footprints, Loader2 } from 'lucide-react';
 import { useMemoFirebase } from '@/firebase/provider';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
@@ -19,12 +18,12 @@ export const TripDashboard = ({ onEditTrip }: TripDashboardProps) => {
   const db = useFirestore();
   const { user, isUserLoading: isAuthLoading } = useUser();
 
+  // Suppression du orderBy pour éviter les erreurs d'index manquant qui bloquent le chargement
   const tripsQuery = useMemoFirebase(() => {
     if (!db || !user?.uid) return null;
     return query(
       collection(db, 'trips'),
-      where('ownerId', '==', user.uid),
-      orderBy('createdAt', 'desc')
+      where('ownerId', '==', user.uid)
     );
   }, [db, user?.uid]);
 
@@ -35,7 +34,10 @@ export const TripDashboard = ({ onEditTrip }: TripDashboardProps) => {
   if (isLoading) {
     return (
       <div className="flex justify-center items-center py-20">
-        <Loader2 className="h-8 w-8 text-primary animate-spin" />
+        <div className="flex flex-col items-center gap-4">
+          <Loader2 className="h-8 w-8 text-primary animate-spin" />
+          <p className="text-xs font-bold uppercase tracking-widest text-primary/70">Chargement de vos voyages...</p>
+        </div>
       </div>
     );
   }
@@ -100,11 +102,6 @@ export const TripDashboard = ({ onEditTrip }: TripDashboardProps) => {
                      <Footprints className="h-3 w-3 text-primary" />}
                   </div>
                 ))}
-                {trip.steps?.length > 3 && (
-                  <div className="h-8 w-8 rounded-full bg-white/5 border-2 border-background flex items-center justify-center text-[10px] font-bold">
-                    +{trip.steps.length - 3}
-                  </div>
-                )}
               </div>
               <span className="text-xs font-medium text-muted-foreground">
                 {trip.steps?.length || 0} étape{trip.steps?.length > 1 ? 's' : ''}
